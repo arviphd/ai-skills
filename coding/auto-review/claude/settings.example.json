@@ -5,7 +5,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/hooks/auto-review.sh"
+            "command": "bash \"$HOME/.claude/hooks/auto-review.sh\"",
+            "timeout": 60,
+            "statusMessage": "Sizing the self-review"
           }
         ]
       }

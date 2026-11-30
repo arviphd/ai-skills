@@ -64,8 +64,10 @@ Optional environment variables:
 ### Install
 
 Requirements: bash, Git and `shasum` (all standard on macOS and most Linux
-systems), plus the `/code-review` and `/simplify` skills in your Claude Code,
-since the review pass uses them.
+systems). The review pass uses Claude Code's bundled
+[`/code-review`](https://code.claude.com/docs/en/code-review-local) and
+[`/simplify`](https://code.claude.com/docs/en/commands) skills, which come
+with Claude Code; see [bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
 
 ```sh
 mkdir -p "$HOME/.claude/hooks"
@@ -73,8 +75,9 @@ cp coding/auto-review/claude/auto-review.sh "$HOME/.claude/hooks/auto-review.sh"
 ```
 
 Then add the `Stop` hook to `~/.claude/settings.json`.
-[`settings.example.json`](claude/settings.example.json) shows the entry. If
-your settings file already has a `"hooks"` section, add the `Stop` entry to it
+[`settings.example.json`](claude/settings.example.json) shows the entry,
+with a 60-second timeout and the status line "Sizing the self-review". If your
+settings file already has a `"hooks"` section, add the `Stop` entry to it
 rather than replacing the file.
 
 ### How it behaves
