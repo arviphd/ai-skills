@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/auto-review.sh\"",
+            "timeout": 60,
+            "statusMessage": "Sizing the self-review"
+          }
+        ]
+      }
+    ]
+  }
+}

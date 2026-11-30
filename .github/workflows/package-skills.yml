@@ -23,6 +23,7 @@ jobs:
         run: |
           mkdir -p dist stage
           for d in */*/claude; do
+            [ -f "$d/SKILL.md" ] || continue          # skip hooks
             name=$(basename "$(dirname "$d")")
             cp -R "$d" "stage/$name"
             (cd stage && zip -qr "../dist/$name.zip" "$name")
