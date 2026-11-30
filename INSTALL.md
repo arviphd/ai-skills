@@ -34,6 +34,7 @@ macOS or Linux:
 git clone https://github.com/arviphd/ai-skills.git
 cd ai-skills
 for d in */*/claude; do
+  [ -f "$d/SKILL.md" ] || continue          # skip the auto-review hook
   name=$(basename "$(dirname "$d")")
   mkdir -p "$HOME/.claude/skills/$name"
   cp -R "$d/." "$HOME/.claude/skills/$name/"
@@ -45,11 +46,13 @@ Windows (PowerShell):
 ```powershell
 git clone https://github.com/arviphd/ai-skills.git
 cd ai-skills
-Get-ChildItem -Path *\*\claude -Directory | ForEach-Object {
-  $dest = Join-Path $HOME ".claude\skills\$($_.Parent.Name)"
-  New-Item -ItemType Directory -Force -Path $dest | Out-Null
-  Copy-Item -Recurse -Force -Path (Join-Path $_.FullName '*') -Destination $dest
-}
+Get-ChildItem -Path *\*\claude -Directory |
+  Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } |
+  ForEach-Object {
+    $dest = Join-Path $HOME ".claude\skills\$($_.Parent.Name)"
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    Copy-Item -Recurse -Force -Path (Join-Path $_.FullName '*') -Destination $dest
+  }
 ```
 
 To install a single skill, copy just that skill's `claude/` folder to
@@ -90,8 +93,8 @@ Get-ChildItem -Path *\*\codex -Directory |
 Codex picks up new skills automatically; restart it if one doesn't appear.
 For a project-only install, copy into `<project>/.agents/skills/<skill-name>/`.
 
-The [auto-review hook](coding/auto-review/) is installed separately; its page
-has the steps.
+The [auto-review hook](coding/auto-review/) (Codex and Claude Code versions)
+is installed separately; its page has the steps.
 
 ## Updating
 
