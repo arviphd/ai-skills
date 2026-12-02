@@ -65,7 +65,14 @@ handoff file.
   in VS Code, then clicking its icon in the Activity Bar and signing in; the
   extension installs `agy` on first launch
   ([setup guide](https://antigravity.google/docs/ide/extensions/vscode)).
-  Check it with `agy --version` in a terminal.
+  Without VS Code, install the CLI directly instead, then run `agy` once to
+  sign in:
+
+  ```sh
+  curl -fsSL https://antigravity.google/cli/install.sh | bash
+  ```
+
+  Either way, check it with `agy --version` in a terminal.
 - Runs in Claude Code only, not in the Claude app, because it has to run `agy`
   on your machine, so it isn't in the Claude app release. The content under
   review is sent to Gemini.
