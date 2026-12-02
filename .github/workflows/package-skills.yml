@@ -24,7 +24,9 @@ jobs:
           mkdir -p dist stage
           for d in */*/claude; do
             [ -f "$d/SKILL.md" ] || continue          # skip hooks
-            name=$(basename "$(dirname "$d")")
+            [ -f "$d/.claude-code-only" ] && continue # needs Claude Code; can't run in the Claude app
+            # the zip's folder must match the skill's own name, not the repo folder
+            name=$(sed -n 's/^name:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$d/SKILL.md" | head -1)
             cp -R "$d" "stage/$name"
             (cd stage && zip -qr "../dist/$name.zip" "$name")
           done

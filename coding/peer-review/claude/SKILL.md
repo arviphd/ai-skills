@@ -56,18 +56,21 @@ Pick one mode per turn. The two modes differ in what Gemini is able to do:
 | Static | `--mode plan` | No (every command is auto-denied and the response comes back empty) | No |
 | Executing | `--sandbox --settings '{"permissions":{"allow":["command(python3)"]}}'` | Yes, for the allowed binaries | Yes, including files outside its working directory |
 
-- Use **Executing** mode when the target is code, or a document that specifies
-  a parser, protocol, state machine, ordering rule, calculation, or format.
-  Because Gemini can edit in this mode, it must work in a **disposable copy**,
-  never in the real workspace (see below).
-- Executing mode is not containment. `--sandbox` did not stop Gemini editing a
-  file outside its working directory by absolute path when asked to. The copy
-  only keeps ordinary, relative-path work away from the real files. So never
-  put the real repository's path in an Executing assignment, and apply the
-  whole-tree guard in section 4 after every Executing call.
-- Use **Static** mode for other documents and whenever a disposable copy is
-  not practical. The assignment must then say "do not run any command"; a
-  Gemini that tries one returns nothing.
+- **Static is the default.** Use it unless the user agrees to Executing mode
+  for this review. The assignment must say "do not run any command"; a Gemini
+  that tries one returns nothing.
+- **Executing mode needs the user's go-ahead.** Offer it when executed checks
+  would materially strengthen the review: the target is code, or a document
+  that specifies a parser, protocol, state machine, ordering rule,
+  calculation, or format. Before the first Executing call, tell the user what
+  it allows and ask; proceed in Static mode if they decline.
+- Executing mode is not containment. An allowed interpreter such as
+  `command(python3)` can run any code with the user's permissions, and
+  `--sandbox` did not stop Gemini editing a file outside its working directory
+  by absolute path when asked to. The disposable copy (below) only keeps
+  ordinary, relative-path work away from the real files. Never put the real
+  repository's path in an Executing assignment, and apply the guard in
+  section 4 around every Executing call.
 - Allow only the specific binaries the checks need (`command(python3)`,
   `command(npm test)`). Never use `--dangerously-skip-permissions`.
 
@@ -79,8 +82,13 @@ files included. From the repository root:
 
 ```bash
 mkdir -p "$COPY" && git ls-files -co --exclude-standard -z \
-  | tar --null -T - -cf - 2>/dev/null | tar -xf - -C "$COPY"
+  | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done \
+  | tar --null -T - -cf - | tar -xf - -C "$COPY"
 ```
+
+`git ls-files -c` also lists tracked files deleted from the working tree; the
+filter skips them, so any error tar still reports is real and stops the
+review.
 
 Run the fingerprint command against the copy and confirm it equals the real
 target's fingerprint before the call. After every target edit, delete the copy
@@ -169,9 +177,19 @@ ones, the reason. Repeat the directive and the result format.
 ## 4. Process each response
 
 Before using a response, recompute the real target's fingerprint. Around every
-Executing call also apply the whole-tree guard: record
-`{ git status --porcelain; git diff HEAD; } | shasum -a 256` in the real
-repository before the call and compare it after.
+Executing call also apply the whole-tree guard: from the real repository's
+root, record the output of this command before the call and compare it after.
+
+```bash
+idx=$(mktemp); real=$(git rev-parse --path-format=absolute --git-path index)
+if [ -f "$real" ]; then cp "$real" "$idx"; else rm -f "$idx"; fi
+GIT_INDEX_FILE="$idx" git add -A . && GIT_INDEX_FILE="$idx" git write-tree; rm -f "$idx"
+```
+
+It hashes every tracked and untracked, non-ignored file through a throwaway
+index, so the real index is untouched. It cannot see ignored files or anything
+outside the repository; say so in the report whenever Executing mode was
+used.
 
 1. **Drift.** If the fingerprint or the whole-tree guard differs from the value
    handed off and Claude did not make the change, do not use the response, do
@@ -214,5 +232,6 @@ review for style preferences, optional extensions, or invented requirements.
 State the scope, the approved fingerprint (or why the review did not converge),
 each material finding with its disposition and fix, the validation run, and
 residual evidence gaps. Say which mode Gemini ran in, since a Static review
-contains no executed checks. Delete the disposable copy. Create no handoff or
+contains no executed checks. If Executing mode was used, say that the guard
+covers only non-ignored files inside the repository. Delete the disposable copy. Create no handoff or
 ledger file unless the user asks for an audit record.

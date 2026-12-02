@@ -68,7 +68,8 @@ Use $simplify on clean_sales.py. The output CSV must stay exactly the same.
 - **Claude app (web, desktop, mobile):** download a skill's zip from the
   [latest release](https://github.com/arviphd/ai-skills/releases/tag/skills)
   and upload it in Claude under **Customize → Skills → + → Create skill →
-  Upload a skill**.
+  Upload a skill**. Skills that need Claude Code, such as the Gemini
+  peer review, aren't in the release.
 - **Claude Code or Codex:** clone the repo and copy the skills you want into
   your skills folder. See [INSTALL.md](INSTALL.md) for one-line commands for
   macOS, Linux and Windows.
