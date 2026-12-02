@@ -59,8 +59,14 @@ handoff file.
 
 ### Claude Code version
 
-- Needs the Antigravity `agy` command-line tool installed and signed in. It
-  runs in Claude Code only, not in the Claude app, because it has to run `agy`
+- **Prerequisite:** the Antigravity `agy` command-line tool, signed in. Get
+  it by installing the
+  [Google Antigravity extension](https://marketplace.visualstudio.com/items?itemName=Google.google-antigravity)
+  in VS Code, then clicking its icon in the Activity Bar and signing in; the
+  extension installs `agy` on first launch
+  ([setup guide](https://antigravity.google/docs/ide/extensions/vscode)).
+  Check it with `agy --version` in a terminal.
+- Runs in Claude Code only, not in the Claude app, because it has to run `agy`
   on your machine, so it isn't in the Claude app release. The content under
   review is sent to Gemini.
 - By default Gemini only reads (Static mode). If running checks would
