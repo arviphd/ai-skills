@@ -46,8 +46,11 @@ target; do not send material outside the scope.
 ## 2. Choose how Gemini runs
 
 Locate the CLI with `command -v agy`, falling back to `~/.gemini/bin/agy`. If
-neither exists or a call reports that sign-in is needed, stop and tell the
-user; do not substitute a self-review.
+neither exists, stop and tell the user that `agy` comes with the Google
+Antigravity extension for VS Code: install it from the Marketplace
+(`Google.google-antigravity`), click its icon in the Activity Bar and sign in,
+which installs `agy`. If a call reports that sign-in is needed, stop and ask the
+user to sign in through that extension. Do not substitute a self-review.
 
 Pick one mode per turn. The two modes differ in what Gemini is able to do:
 
