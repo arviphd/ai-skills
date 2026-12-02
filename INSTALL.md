@@ -5,6 +5,10 @@ anything extra it needs (for example, the answer check needs an API key).
 
 ## Claude app (web, desktop, mobile)
 
+Skills that need Claude Code (such as the Gemini peer review, which runs a
+local command-line tool) aren't in the release; install them as shown under
+Claude Code below.
+
 1. Download the skill's zip from the
    [latest release](https://github.com/arviphd/ai-skills/releases/tag/skills).
 2. In Claude, open **Customize → Skills**, click **+**, choose
@@ -35,7 +39,8 @@ git clone https://github.com/arviphd/ai-skills.git
 cd ai-skills
 for d in */*/claude; do
   [ -f "$d/SKILL.md" ] || continue          # skip the auto-review hook
-  name=$(basename "$(dirname "$d")")
+  # install under the skill's own name (from SKILL.md), which can differ from the repo folder
+  name=$(sed -n 's/^name:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$d/SKILL.md" | head -1)
   mkdir -p "$HOME/.claude/skills/$name"
   cp -R "$d/." "$HOME/.claude/skills/$name/"
 done
@@ -49,14 +54,17 @@ cd ai-skills
 Get-ChildItem -Path *\*\claude -Directory |
   Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } |
   ForEach-Object {
-    $dest = Join-Path $HOME ".claude\skills\$($_.Parent.Name)"
+    $name = (Select-String -Path (Join-Path $_.FullName 'SKILL.md') -Pattern '^name:\s*"?([^"\s]+)"?' |
+             Select-Object -First 1).Matches[0].Groups[1].Value
+    $dest = Join-Path $HOME ".claude\skills\$name"
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     Copy-Item -Recurse -Force -Path (Join-Path $_.FullName '*') -Destination $dest
   }
 ```
 
 To install a single skill, copy just that skill's `claude/` folder to
-`~/.claude/skills/<skill-name>/`. For a project-only install, use
+`~/.claude/skills/<skill-name>/`, using the `name:` from its `SKILL.md` (the
+Claude peer review, for example, is `review-with-gemini`). For a project-only install, use
 `<project>/.claude/skills/<skill-name>/` instead.
 
 ## Codex

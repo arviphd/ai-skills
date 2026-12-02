@@ -3,14 +3,16 @@
 **Get a second, independent opinion from another AI.**
 
 One agent reviewing its own work tends to miss the same things twice. This
-skill sets up a structured review between two agents: Codex reviews and makes
-focused fixes, while a second reviewer (Claude, Gemini, or another Codex agent)
-challenges the work without editing it. They go back and forth until both
-agree the work is right, or until they report a clear disagreement for you to
-settle.
+skill sets up a structured review between two agents: the lead agent reviews
+and makes focused fixes, while a second reviewer challenges the work without
+editing it. They go back and forth until both approve the same version of the
+work, or until they report a clear disagreement for you to settle.
 
-Available for: **Codex** ([`codex/`](codex/)), with Claude, Gemini or Codex as
-the second reviewer.
+Available for:
+- **Codex** ([`codex/`](codex/)): Codex fixes, with Claude, Gemini or another
+  Codex agent as the second reviewer.
+- **Claude Code** ([`claude/`](claude/)): Claude fixes and Gemini reviews. The
+  skill is named `review-with-gemini`.
 
 ## Good for
 
@@ -33,7 +35,19 @@ With Claude or Gemini as the reviewer:
 Use $peer-review Claude to review docs/methodology.md.
 ```
 
+With Claude Code leading and Gemini as the reviewer:
+
+```text
+/review-with-gemini docs/methodology.md
+```
+
+In this version Claude calls Gemini itself through the Antigravity `agy`
+command-line tool, so there is nothing to paste between the two and no shared
+handoff file.
+
 ## Requirements
+
+### Codex version
 
 - Claude or Gemini as reviewer needs that tool installed and available
   alongside Codex.
@@ -42,3 +56,21 @@ Use $peer-review Claude to review docs/methodology.md.
   the review survives across turns. It's a working file, so keep it out of
   your project's git history (for example, add `*_Review_Handoff*.md` to
   `.gitignore`).
+
+### Claude Code version
+
+- Needs the Antigravity `agy` command-line tool installed and signed in. It
+  runs in Claude Code only, not in the Claude app, because it has to run `agy`
+  on your machine, so it isn't in the Claude app release. The content under
+  review is sent to Gemini.
+- By default Gemini only reads (Static mode). If running checks would
+  strengthen the review, Claude asks before switching to Executing mode, where
+  Gemini works in a throwaway copy of your files. Executing mode is not
+  contained: an allowed interpreter such as `python3` can run any code with
+  your permissions, and Gemini's sandbox did not stop it writing outside the
+  copy. After every Executing call the skill checks that your repository's
+  files (tracked and untracked, but not ignored ones) are unchanged and stops
+  if they are not. It cannot check files outside the repository.
+- Install it as `~/.claude/skills/review-with-gemini/`: copy the contents of
+  [`claude/`](claude/) there, or use the Claude Code loop in
+  [INSTALL.md](../../INSTALL.md), which uses the skill's own name.
