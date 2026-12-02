@@ -49,8 +49,10 @@ Locate the CLI with `command -v agy`, falling back to `~/.gemini/bin/agy`. If
 neither exists, stop and tell the user that `agy` comes with the Google
 Antigravity extension for VS Code: install it from the Marketplace
 (`Google.google-antigravity`), click its icon in the Activity Bar and sign in,
-which installs `agy`. If a call reports that sign-in is needed, stop and ask the
-user to sign in through that extension. Do not substitute a self-review.
+which installs `agy`. Without VS Code, the CLI installs directly with
+`curl -fsSL https://antigravity.google/cli/install.sh | bash`; the user runs
+that themselves. If a call reports that sign-in is needed, stop and ask the
+user to sign in, through the extension or by running `agy` once. Do not substitute a self-review.
 
 Pick one mode per turn. The two modes differ in what Gemini is able to do:
 
