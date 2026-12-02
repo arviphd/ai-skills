@@ -9,8 +9,11 @@ challenges the work without editing it. They go back and forth until both
 agree the work is right, or until they report a clear disagreement for you to
 settle.
 
-Available for: **Codex** ([`codex/`](codex/)), with Claude, Gemini or Codex as
-the second reviewer.
+Available for:
+- **Codex** ([`codex/`](codex/)): Codex fixes, with Claude, Gemini or another
+  Codex agent as the second reviewer.
+- **Claude Code** ([`claude/`](claude/)): Claude fixes and Gemini reviews. The
+  skill is named `review-with-gemini`.
 
 ## Good for
 
@@ -33,6 +36,16 @@ With Claude or Gemini as the reviewer:
 Use $peer-review Claude to review docs/methodology.md.
 ```
 
+With Claude Code leading and Gemini as the reviewer:
+
+```text
+/review-with-gemini docs/methodology.md
+```
+
+In this version Claude calls Gemini itself through the Antigravity `agy`
+command-line tool, so there is nothing to paste between the two and no shared
+handoff file.
+
 ## Requirements
 
 - Claude or Gemini as reviewer needs that tool installed and available
@@ -42,3 +55,13 @@ Use $peer-review Claude to review docs/methodology.md.
   the review survives across turns. It's a working file, so keep it out of
   your project's git history (for example, add `*_Review_Handoff*.md` to
   `.gitignore`).
+- The Claude Code version needs the Antigravity `agy` command-line tool
+  installed and signed in. It runs in Claude Code only, not in the Claude app,
+  because it has to run `agy` on your machine. The content under review is
+  sent to Gemini.
+- When Gemini needs to run test scripts, the Claude Code version gives it a
+  throwaway copy of your files. Gemini is able to edit files in that mode and
+  its sandbox does not confine it to the copy, so the skill checks after every
+  call that your real files are unchanged and stops if they are not.
+- Install the Claude Code version as `~/.claude/skills/review-with-gemini/`
+  (copy the contents of [`claude/`](claude/) there).

@@ -33,7 +33,7 @@ what.
 | Catch errors in a plan, spec or mathematical formulation | [Spec and formulation review](coding/algo-tech-document-review/) | Claude | Check an LP/MIP model for wrong indices, missing constraints and unit mix-ups |
 | Build something substantial one checked stage at a time | [Staged implementation](coding/staged-agent-implementation/) | Codex | Build a churn model: data prep, features, training, evaluation, each reviewed before the next |
 | | [Phased build from a validated spec](coding/algo-tech-implementation/) | Claude | Implement a reviewed allocation model in phases, with plain, readable code |
-| Get a second, independent opinion | [Peer review](coding/peer-review/) | Codex (with Claude, Gemini or Codex as reviewer) | Have a second agent challenge a SQL query, notebook or model write-up |
+| Get a second, independent opinion | [Peer review](coding/peer-review/) | Codex (with Claude, Gemini or Codex as reviewer); Claude Code (with Gemini as reviewer) | Have a second agent challenge a SQL query, notebook or model write-up |
 | Tidy working code without changing its results | [Simplify](coding/simplify/) | Codex | Clean up a messy pandas script while keeping its output identical |
 | Get a review automatically after every coding turn | [Auto-review hook](coding/auto-review/) | Codex, Claude Code | When a turn changes your analysis code, the agent is asked to review and simplify it |
 | Check an answer before the agent sends it | [Answer check](quality/jev-check/) | Claude | Score a summary of results for unsupported claims before it reaches a stakeholder |
