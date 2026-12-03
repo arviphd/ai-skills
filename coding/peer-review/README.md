@@ -73,17 +73,26 @@ handoff file.
   ```
 
   Either way, check it with `agy --version` in a terminal.
-- Runs in Claude Code only, not in the Claude app, because it has to run `agy`
-  on your machine, so it isn't in the Claude app release. The content under
+  In a cloud session, where `agy` isn't installed, Claude can install it in the
+  sandbox with your go-ahead. You still sign in with your own Google account
+  through the link or code it shows you; Claude never asks for a password or
+  token.
+- Runs in Claude Code only (on your computer or in a cloud session), not in
+  the Claude app, because it has to run `agy`, so it isn't in the Claude app
+  release. The content under
   review is sent to Gemini.
+- Gemini never works in your real repository. In both modes it gets a
+  throwaway copy of your files that leaves out ignored files such as `.env`,
+  credentials and generated outputs, since it can read anything in its
+  workspace.
 - By default Gemini only reads (Static mode). If running checks would
-  strengthen the review, Claude asks before switching to Executing mode, where
-  Gemini works in a throwaway copy of your files. Executing mode is not
-  contained: an allowed interpreter such as `python3` can run any code with
-  your permissions, and Gemini's sandbox did not stop it writing outside the
-  copy. After every Executing call the skill checks that your repository's
-  files (tracked and untracked, but not ignored ones) are unchanged and stops
-  if they are not. It cannot check files outside the repository.
+  strengthen the review, Claude asks before switching to Executing mode.
+  Executing mode is not contained: an allowed interpreter such as `python3`
+  can run any code with your permissions, and Gemini's sandbox did not stop it
+  writing outside the copy. After every Executing call the skill checks that
+  your repository's files (tracked and untracked, but not ignored ones) are
+  unchanged and stops if they are not. It cannot check files outside the
+  repository.
 - Before the review starts, Claude checks that `agy` is installed and signed
   in (`agy --version`, `agy models`), so a sign-in problem shows up before
   any review work is done.
