@@ -84,6 +84,13 @@ handoff file.
   copy. After every Executing call the skill checks that your repository's
   files (tracked and untracked, but not ignored ones) are unchanged and stops
   if they are not. It cannot check files outside the repository.
+- Before the review starts, Claude checks that `agy` is installed and signed
+  in (`agy --version`, `agy models`), so a sign-in problem shows up before
+  any review work is done.
+- The fingerprint, the throwaway copy and the change check are done by a
+  small script, [`claude/scripts/review-tools.sh`](claude/scripts/review-tools.sh),
+  which has its own tests (`bash claude/scripts/review-tools.test.sh`). It
+  needs bash, Git and `shasum` or `sha256sum`.
 - Install it as `~/.claude/skills/review-with-gemini/`: copy the contents of
   [`claude/`](claude/) there, or use the Claude Code loop in
   [INSTALL.md](../../INSTALL.md), which uses the skill's own name.
