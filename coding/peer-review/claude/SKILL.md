@@ -65,12 +65,25 @@ with `command -v agy`, falling back to `~/.gemini/bin/agy`, then run
 any later call reports that sign-in is needed, stop and ask the user to sign
 in (through the extension or by running `agy` once) before going further.
 
-If `agy` doesn't exist, stop and tell the user that `agy` comes with the
-Google Antigravity extension for VS Code: install it from the Marketplace
-(`Google.google-antigravity`), click its icon in the Activity Bar and sign in,
-which installs `agy`. Without VS Code, the CLI installs directly with
+If `agy` doesn't exist and the session runs on the user's own computer, stop
+and tell the user that `agy` comes with the Google Antigravity extension for
+VS Code: install it from the Marketplace (`Google.google-antigravity`), click
+its icon in the Activity Bar and sign in, which installs `agy`. Without VS
+Code, the CLI installs directly with
 `curl -fsSL https://antigravity.google/cli/install.sh | bash`; the user runs
-that themselves. Do not substitute a self-review.
+that themselves.
+
+In a cloud session (a remote sandbox, not the user's computer) the user can
+neither use the extension nor run the installer. Ask for their go-ahead, then
+run the direct installer above in the sandbox yourself; it puts the CLI at
+`~/.gemini/bin/agy`. Sign-in still belongs to the user's Google account: run
+`agy models`, and if it prints a sign-in link or code, pass that to the user
+and wait for them to finish. Never ask for, accept, or store a Google password
+or token. If the sandbox blocks the download, or sign-in cannot be completed
+there, the review is Incomplete (section 5); tell the user to run it from
+their own computer instead.
+
+In either case, do not substitute a self-review.
 
 Pick one mode per turn. The two modes differ in what Gemini is able to do:
 
@@ -92,12 +105,17 @@ Pick one mode per turn. The two modes differ in what Gemini is able to do:
   `--sandbox` did not stop Gemini editing a file outside its working directory
   by absolute path when asked to. The disposable copy (below) only keeps
   ordinary, relative-path work away from the real files. Never put the real
-  repository's path in an Executing assignment, and apply the guard in
+  repository's path in an assignment in either mode, and apply the guard in
   section 4 around every Executing call.
 - Allow only the specific binaries the checks need (`command(python3)`,
   `command(npm test)`). Never use `--dangerously-skip-permissions`.
 
-### Disposable copy (Executing mode)
+### Disposable copy (both modes)
+
+Gemini never runs in the real repository. It can read any file in its
+workspace by path, in Static mode too, so in both modes that workspace is a
+disposable copy that leaves out ignored files (`.env`, credentials, generated
+outputs).
 
 Create the copy in the session scratch directory, outside the repository. It
 must reflect the working tree as it is now, uncommitted and in-scope untracked
@@ -110,6 +128,10 @@ bash "$TOOLS" copy "$COPY"
 It copies every tracked and untracked, non-ignored file that exists, refuses a
 destination that already exists, and must run from the repository root.
 
+When the target documents are not inside a Git repository, make `$COPY` an
+empty scratch directory instead and copy only the listed documents into it, at
+the same relative paths the list uses.
+
 Run the same fingerprint command inside the copy and confirm it equals the real
 target's fingerprint before the call. After every target edit, delete the copy
 and rebuild it at the same path, so the continued conversation keeps its
@@ -121,19 +143,18 @@ merged back.
 Gemini cannot run `git` in Static mode and the copy has no `.git`, so for a
 `CODE_DIFF` give it the change as a file: write `git diff <base> -- <scope>`
 to `REVIEW_DIFF.patch` and name the untracked in-scope files in the
-assignment. In Executing mode put the patch in the copy's root. In Static mode
-put it in a scratch directory and pass that directory with `--add-dir`. Tell
-Gemini the patch is reference material, not part of the target. Refresh it
-after every target edit.
+assignment. Put the patch in the copy's root. Tell Gemini the patch is
+reference material, not part of the target. Refresh it after every target
+edit.
 
 ## 3. Call Gemini
 
-Write the assignment to a scratch file, then run from the directory Gemini
-should treat as its workspace (the repository root in Static mode, the copy in
-Executing mode):
+Write the assignment to a scratch file outside the copy, then run from the
+disposable copy, which is Gemini's workspace in both modes. Do not pass
+`--add-dir`:
 
 ```bash
-agy -p "$(cat "$PROMPT_FILE")" <mode flags> --output-format json \
+cd "$COPY" && agy -p "$(cat "$PROMPT_FILE")" <mode flags> --output-format json \
   --print-timeout 900s > "$OUT.json" 2> "$OUT.err"
 ```
 
