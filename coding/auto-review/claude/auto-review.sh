@@ -39,34 +39,60 @@ session=$(field session_id)
 # touched. Empty outside a git repo or when git fails (the hook then just asks).
 fingerprint() {
   [ -n "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
-  local idx real; idx=$(mktemp) || return 0
+  local idx real tree; idx=$(mktemp) || return 0
   # a copy of the real index keeps its stat cache, so only changed files are hashed
   real=$(git -C "$cwd" rev-parse --path-format=absolute --git-path index 2>/dev/null)
   if [ -f "$real" ]; then cp "$real" "$idx"; else rm -f "$idx"; fi
-  { GIT_INDEX_FILE="$idx" git -C "$cwd" add -A . 2>/dev/null \
-      && printf '%s %s\n' "$(git -C "$cwd" rev-parse --show-toplevel)" \
-                           "$(GIT_INDEX_FILE="$idx" git -C "$cwd" write-tree 2>/dev/null)"; } | shasum | cut -c1-40
+  tree=$(GIT_INDEX_FILE="$idx" git -C "$cwd" add -A . 2>/dev/null \
+           && GIT_INDEX_FILE="$idx" git -C "$cwd" write-tree 2>/dev/null)
   rm -f "$idx"
+  # "<fingerprint> <tree>": the tree itself is kept too, so the next stop can
+  # measure how much changed since this state
+  printf '%s %s\n' "$(printf '%s %s\n' "$(git -C "$cwd" rev-parse --show-toplevel)" "$tree" | shasum | cut -c1-40)" "$tree"
 }
 state_dir="${AUTO_REVIEW_STATE_DIR:-${TMPDIR:-/tmp}/claude-auto-review}"
 # keyed by the repository's top level, not cwd: a session that moves between subfolders is still one repo
 top=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")
 state="$state_dir/${session:-nosession}-$(printf '%s' "$top" | shasum | cut -c1-12)"
-now=$(fingerprint)
+# One review per user turn. The same script also runs on UserPromptSubmit, where
+# it only stamps a new turn id (and prints nothing: that hook's output would go
+# into the conversation). A stop that asks for a review notes the turn it asked
+# in; later stops of the SAME turn are the review's own fixes -- typically made
+# after a pause for background reviewers, which arrives without
+# stop_hook_active -- and are let through. A prompt that is a background-task
+# or agent notification is not a user turn and keeps the turn id. Without the
+# UserPromptSubmit hook there is no turn id and nothing is let through.
+turn_file="$state_dir/${session:-nosession}.turn"
+if [ "$(field hook_event_name)" = "UserPromptSubmit" ]; then
+  if ! printf '%s' "$input" | grep -Eq '"prompt"[[:space:]]*:[[:space:]]*"([[:space:]]|\\n)*(<task-notification|<system-reminder|\[SYSTEM NOTIFICATION|Another Claude session)'; then
+    mkdir -p "$state_dir" && printf '%s-%s\n' "$(date +%s)" "$RANDOM" > "$turn_file"
+  fi
+  exit 0
+fi
+turn=""; [ -f "$turn_file" ] && turn=$(cat "$turn_file")
+fp=$(fingerprint); now=${fp%% *}; tree=${fp#* }
+last=""; prev=""
+[ -f "$state" ] && read -r last prev < "$state"
 
 # Detect "stop_hook_active": true (tolerant of whitespace). If present, the
 # review pass is what's ending -> let it stop, no infinite loop, and record the
 # state it left so its own fixes do not trigger a review on the next turn.
 if printf '%s' "$input" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true'; then
-  [ -n "$now" ] && mkdir -p "$state_dir" && printf '%s\n' "$now" > "$state"
+  [ -n "$now" ] && mkdir -p "$state_dir" && printf '%s %s\n' "$now" "$tree" > "$state"
   exit 0
 fi
 
 # Nothing changed since the state last asked about or reviewed: let it stop.
-if [ -n "$now" ] && [ -f "$state" ] && [ "$(cat "$state")" = "$now" ]; then
+if [ -n "$now" ] && [ "$last" = "$now" ]; then
   exit 0
 fi
-[ -n "$now" ] && mkdir -p "$state_dir" && printf '%s\n' "$now" > "$state"
+# A review was already asked for in this user turn: these are its own fixes.
+if [ -n "$now" ] && [ -n "$turn" ] && [ -f "$state.asked" ] && [ "$(cat "$state.asked")" = "$turn" ]; then
+  printf '%s %s\n' "$now" "$tree" > "$state"
+  exit 0
+fi
+[ -n "$now" ] && [ -n "$turn" ] && mkdir -p "$state_dir" && printf '%s\n' "$turn" > "$state.asked"
+[ -n "$now" ] && mkdir -p "$state_dir" && printf '%s %s\n' "$now" "$tree" > "$state"
 
 # Fallback when there is no git repo to inspect: state both paths and let the
 # model classify its own turn.
@@ -81,6 +107,22 @@ if [ -n "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&
     # porcelain v1 is "XY path", or "XY orig -> new" for renames; paths with
     # odd characters arrive quoted. Take the rename TARGET and unquote.
     paths=$(printf '%s\n' "$changed" | sed -E 's/^.{3}//; s/^.* -> //; s/^"(.*)"$/\1/' | grep -v '^$')
+    # When this session already asked about or reviewed an earlier state, size
+    # the review to what changed SINCE then, not to everything uncommitted: the
+    # files and line count come from a diff of the two recorded trees. A binary
+    # file has no line count and is treated as a large change.
+    lines=""; files=0
+    if [ -n "$prev" ] && [ -n "$tree" ] && git -C "$cwd" cat-file -e "$prev^{tree}" 2>/dev/null; then
+      delta=$(git -C "$cwd" -c core.quotepath=off diff --numstat --no-renames "$prev" "$tree" 2>/dev/null)
+      if [ -n "$delta" ]; then
+        paths=$(printf '%s\n' "$delta" | cut -f3-)
+        lines=$(printf '%s\n' "$delta" | awk '{ if ($1 == "-") n += 100000; else n += $1 + $2 } END { print n + 0 }')
+        files=$(printf '%s\n' "$delta" | grep -c .)
+      fi
+    fi
+    small_lines="${AUTO_REVIEW_SMALL_LINES:-20}"
+    full="do the final pass AFTER your last edit and over the WHOLE uncommitted diff (git diff HEAD plus new files), not only this turn: run the /code-review skill at medium effort for correctness bugs, then the /simplify skill for code longer than needed, and apply the fixes; search the repository docs for every behaviour you changed (capability, architecture and verification docs, plans, READMEs, docstrings) and update what is stale; run the mechanical checks on the changed files (the linters the repository uses, a line-length check, the relevant test suites). If a fix edits a file after the review, re-check that edit."
+    last_words="After the review, end your turn with the complete answer for the user (the findings, plus any fixes the review made), so it is the last thing they read; if the turn needed no review, add nothing."
     # A path that is not a known doc extension makes this a code turn. Files
     # with no extension at all (Makefile, a bare script) count as code: the
     # conservative side of this branch is the expensive one, deliberately.
@@ -89,7 +131,14 @@ if [ -n "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&
     # dependency bump is exactly the change that deserves the full pass.
     if printf '%s\n' "$paths" | grep -qivE '\.(md|markdown|txt|rst)$' \
        || printf '%s\n' "$paths" | grep -qiE '(^|/)(requirements[^/]*|constraints[^/]*|CMakeLists)\.txt$'; then
-      reason="This repository has uncommitted code changes. If you made no concrete changes this turn, or you already reviewed this exact state, simply stop. Otherwise do the final pass AFTER your last edit and over the WHOLE uncommitted diff (git diff HEAD plus new files), not only this turn: run the /code-review skill at medium effort for correctness bugs, then the /simplify skill for code longer than needed, and apply the fixes; search the repository docs for every behaviour you changed (capability, architecture and verification docs, plans, READMEs, docstrings) and update what is stale; run the mechanical checks on the changed files (the linters the repository uses, a line-length check, the relevant test suites). If a fix edits a file after the review, re-check that edit. After the review, end your turn with the complete answer for the user (the findings, plus any fixes the review made), so it is the last thing they read; if the turn needed no review, add nothing."
+      # A small code change on top of an already reviewed state does not earn
+      # the full pass by default: the user chooses. Anything larger, or the
+      # first stop of a session, gets the full pass without asking.
+      if [ -n "$lines" ] && [ "$lines" -le "$small_lines" ] 2>/dev/null; then
+        reason="This repository has uncommitted code changes, and only $lines lines in $files file(s) changed since the state this session last reviewed. If you made no concrete changes this turn, or you already reviewed this exact state, simply stop. Otherwise ask the user with the AskUserQuestion tool whether they want a full review or a quick check of this small change, then do what they choose; if you cannot ask the user, do the full review. QUICK CHECK: re-read only the lines changed since the last review for correctness, update any doc those lines make stale, and run the linters and the relevant tests for the changed files; do NOT launch a review subagent and do NOT invoke the code-review or simplify skills. FULL REVIEW: $full $last_words"
+      else
+        reason="This repository has uncommitted code changes. If you made no concrete changes this turn, or you already reviewed this exact state, simply stop. Otherwise $full $last_words"
+      fi
     else
       reason="This turn changed documentation only. Do a CHEAP inline check before finishing: re-read the diff you just wrote for factual errors, for instructions that contradict each other or the surrounding docs, and for anything longer than it needs to be, then fix what you find. If the docs contain commands, verify they run. Do NOT launch a review subagent and do NOT invoke the code-review or simplify skills for a docs-only change; the point of this branch is that it costs seconds. If you made no changes this turn, simply stop. After the review, end your turn with the complete answer for the user (the findings, plus any fixes the review made), so it is the last thing they read; if the turn needed no review, add nothing."
     fi
