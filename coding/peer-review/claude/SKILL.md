@@ -23,6 +23,14 @@ target; do not send material outside the scope.
 - Any target edit, new finding, changed disposition, or scope change discards
   both approvals. Approvals count only when they name the current fingerprint.
 
+## Helper script
+
+The mechanical steps (the fingerprint, the disposable copy and the whole-tree
+guard) are done by `scripts/review-tools.sh` in this skill's base directory;
+below it is `$TOOLS`. Each subcommand prints one result and exits non-zero on
+failure. If any call fails, stop and report the error rather than working
+around it. Its tests are `scripts/review-tools.test.sh`.
+
 ## 1. Scope and fingerprint
 
 1. Read the repository instructions.
@@ -34,19 +42,27 @@ target; do not send material outside the scope.
    scope without user approval.
 3. For a code diff, inspect status and the diff, include relevant untracked
    files, and preserve unrelated changes.
-4. Compute a reproducible SHA-256 fingerprint and keep the exact command. For
-   one document, hash its raw bytes (`shasum -a 256 <file>`). For several
-   files or a code diff, hash a sorted, unambiguously framed inventory of the
-   Git base and each in-scope path's status, mode, and content hash or
-   deletion marker, including in-scope untracked files. Resolve the base
-   revision and the sorted path list once and pass them to the command as
-   fixed inputs, so the same command gives the same answer in a directory
-   that has no `.git`.
+4. Fix the inputs once, in a scratch file outside the repository:
+   - one or more documents: list their paths, one per line;
+   - a code diff: resolve the base to a full commit
+     (`BASE=$(git rev-parse <base>)`) and run `bash "$TOOLS" paths "$BASE" --
+     <path filters> > "$LIST"`, which lists changed, deleted and untracked
+     in-scope files.
+   Then compute the fingerprint with
+   `bash "$TOOLS" fingerprint [--base "$BASE"] "$LIST"` and keep the exact
+   command. For one document without a base it is the SHA-256 of the file's
+   bytes; otherwise it hashes a framed inventory of the base and each path's
+   executable bit and content hash or deletion marker. Because the base and
+   list are fixed inputs, the same command gives the same answer in a copy
+   with no `.git`. Refresh the list only if the user changes the scope.
 
 ## 2. Choose how Gemini runs
 
-Locate the CLI with `command -v agy`, falling back to `~/.gemini/bin/agy`. If
-neither exists, stop and tell the user that `agy` comes with the Google
+Before Claude's own review starts, check that Gemini is ready. Locate the CLI
+with `command -v agy`, falling back to `~/.gemini/bin/agy`, then run
+`agy --version` and `agy models`. If `agy models` fails, lists no models, or
+asks to sign in, stop and ask the user to sign in (through the extension or by
+running `agy` once) before going further. If `agy` doesn't exist, stop and tell the user that `agy` comes with the Google
 Antigravity extension for VS Code: install it from the Marketplace
 (`Google.google-antigravity`), click its icon in the Activity Bar and sign in,
 which installs `agy`. Without VS Code, the CLI installs directly with
@@ -86,16 +102,13 @@ must reflect the working tree as it is now, uncommitted and in-scope untracked
 files included. From the repository root:
 
 ```bash
-mkdir -p "$COPY" && git ls-files -co --exclude-standard -z \
-  | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done \
-  | tar --null -T - -cf - | tar -xf - -C "$COPY"
+bash "$TOOLS" copy "$COPY"
 ```
 
-`git ls-files -c` also lists tracked files deleted from the working tree; the
-filter skips them, so any error tar still reports is real and stops the
-review.
+It copies every tracked and untracked, non-ignored file that exists, refuses a
+destination that already exists, and must run from the repository root.
 
-Run the fingerprint command against the copy and confirm it equals the real
+Run the same fingerprint command inside the copy and confirm it equals the real
 target's fingerprint before the call. After every target edit, delete the copy
 and rebuild it at the same path, so the continued conversation keeps its
 working directory. Gemini's edits inside the copy are harmless and are never
@@ -182,14 +195,8 @@ ones, the reason. Repeat the directive and the result format.
 ## 4. Process each response
 
 Before using a response, recompute the real target's fingerprint. Around every
-Executing call also apply the whole-tree guard: from the real repository's
-root, record the output of this command before the call and compare it after.
-
-```bash
-idx=$(mktemp); real=$(git rev-parse --path-format=absolute --git-path index)
-if [ -f "$real" ]; then cp "$real" "$idx"; else rm -f "$idx"; fi
-GIT_INDEX_FILE="$idx" git add -A . && GIT_INDEX_FILE="$idx" git write-tree; rm -f "$idx"
-```
+Executing call also apply the whole-tree guard: in the real repository, record
+the output of `bash "$TOOLS" guard` before the call and compare it after.
 
 It hashes every tracked and untracked, non-ignored file through a throwaway
 index, so the real index is untouched. It cannot see ignored files or anything
