@@ -141,7 +141,8 @@ fi
 T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
 run() { printf '{"hook_event_name":"Stop","session_id":"S1","cwd":"%s"%s}' "$T" "${1:-}" | bash "$H"; }
 first=$(run); second=$(run); echo y >> "$T/f.py"; third=$(run)
-if printf '%s' "$first" | grep -q '/code-review' && [ -z "$second" ] && printf '%s' "$third" | grep -q '/code-review'; then
+if printf '%s' "$first" | grep -q '/code-review' && ! printf '%s' "$first" | grep -q 'QUICK CHECK' \
+   && [ -z "$second" ] && printf '%s' "$third" | grep -q '/code-review'; then
   ok "unchanged state is quiet; a new edit asks again"
 else
   bad "skip when unchanged"
@@ -156,6 +157,63 @@ if [ -z "$active" ] && [ -z "$after" ] && printf '%s' "$untracked" | grep -q '/c
 else
   bad "review-pass state or untracked change"
 fi
+
+# 14b. Small code change since the last reviewed state -> ask the user, full or
+#      quick. The first stop of a session (test 13) must not offer the choice.
+echo q >> "$T/f.py"; small=$(run)
+if printf '%s' "$small" | valid_json && printf '%s' "$small" | grep -q 'AskUserQuestion' \
+   && printf '%s' "$small" | grep -q 'only 1 lines in 1 file' && printf '%s' "$small" | grep -q 'QUICK CHECK'; then
+  ok "a small change since the last review asks full or quick"
+else
+  bad "small-change tier"
+fi
+
+# 14c. A large change since the last reviewed state -> full review, no choice.
+for i in $(seq 1 30); do echo "line $i"; done >> "$T/f.py"; large=$(run)
+if printf '%s' "$large" | grep -q '/code-review' && ! printf '%s' "$large" | grep -q 'AskUserQuestion'; then
+  ok "a large change since the last review forces the full review"
+else
+  bad "large change offered the quick check"
+fi
+
+# 14d. The threshold is the total over files: two files, 12 lines each.
+for i in $(seq 1 12); do echo "a $i"; done >> "$T/f.py"; for i in $(seq 1 12); do echo "b $i"; done >> "$T/new.py"
+spread=$(run)
+! printf '%s' "$spread" | grep -q 'AskUserQuestion' && printf '%s' "$spread" | grep -q '/code-review' \
+  && ok "lines are summed across files" || bad "per-file line count"
+
+# 14e. Only a doc changed since the last reviewed state, with code still
+#      uncommitted -> the cheap docs branch, not a re-review of the code.
+echo note > "$T/notes.md"; docs=$(run)
+printf '%s' "$docs" | grep -q 'documentation only' && ! printf '%s' "$docs" | grep -q '/code-review' \
+  && ok "a doc edit on top of reviewed code takes the docs branch" || bad "doc edit re-reviewed the code"
+
+# 14f. A state file from the older one-word format has no tree to compare
+#      against -> full review, no choice.
+for f in "$AUTO_REVIEW_STATE_DIR"/S1-*; do printf 'oldformatfingerprint\n' > "$f"; done
+echo o >> "$T/f.py"; old=$(run)
+printf '%s' "$old" | grep -q '/code-review' && ! printf '%s' "$old" | grep -q 'AskUserQuestion' \
+  && ok "an old-format state file falls back to the full review" || bad "old-format state"
+
+# 14g. One review per user turn. After a prompt, the first stop asks; a later
+#      stop of the same turn (the review's own fixes, made after a pause for
+#      background reviewers, so without stop_hook_active) is let through, even
+#      when it is large. A notification is not a new turn. A new prompt is.
+prompt() { printf '{"hook_event_name":"UserPromptSubmit","session_id":"S1","cwd":"%s","prompt":"%s"}' "$T" "$1" | bash "$H"; }
+p1=$(prompt 'fix the thing'); echo t1 >> "$T/f.py"; asked=$(run)
+for i in $(seq 1 30); do echo "fix $i"; done >> "$T/f.py"; fixes=$(run)
+n1=$(prompt '<task-notification> a reviewer finished'); echo t2 >> "$T/f.py"; after_note=$(run)
+n2=$(prompt '\n<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]'); echo t3 >> "$T/f.py"; after_note2=$(run)
+sleep 1; p2=$(prompt 'now another change'); echo t4 >> "$T/f.py"; next_turn=$(run)
+if [ -z "$p1$n1$n2$p2" ] && [ -n "$asked" ] && [ -z "$fixes" ] && [ -z "$after_note" ] && [ -z "$after_note2" ] && [ -n "$next_turn" ]; then
+  ok "one review per user turn; a notification is not a new turn"
+else
+  bad "review asked twice in one turn, or a new turn not asked"
+fi
+# ...and the state those quiet stops recorded is the baseline for the next turn:
+# one line since then is a small change, not everything since the review.
+printf '%s' "$next_turn" | grep -q 'only 1 lines in 1 file' \
+  && ok "the review's own fixes become the reviewed state" || bad "quiet stops did not record the state"
 
 # 15. The fingerprint never touches the repository's real index.
 git -C "$T" add f.py; before=$(git -C "$T" diff --cached --name-only); echo w >> "$T/f.py"; run >/dev/null

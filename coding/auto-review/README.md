@@ -74,11 +74,15 @@ mkdir -p "$HOME/.claude/hooks"
 cp coding/auto-review/claude/auto-review.sh "$HOME/.claude/hooks/auto-review.sh"
 ```
 
-Then add the `Stop` hook to `~/.claude/settings.json`.
-[`settings.example.json`](claude/settings.example.json) shows the entry,
-with a 60-second timeout and the status line "Sizing the self-review". If your
-settings file already has a `"hooks"` section, add the `Stop` entry to it
-rather than replacing the file.
+Then register the same script for two events in `~/.claude/settings.json`:
+`Stop` (which asks for the review) and `UserPromptSubmit` (which marks the
+start of each of your turns, so the hook asks only once per turn).
+[`settings.example.json`](claude/settings.example.json) shows both entries,
+with a 60-second timeout and the status line "Sizing the self-review" on
+`Stop`. If your settings file already has a `"hooks"` section, add these
+entries to it rather than replacing the file. Without the `UserPromptSubmit`
+entry the hook still works, but it can ask again while the review's own fixes
+are being made.
 
 ### How it behaves
 
@@ -88,6 +92,17 @@ rather than replacing the file.
   documentation changed (`.md`, `.txt`, `.rst`), it asks for a quick re-read
   with no subagent. Build files that look like text, such as
   `requirements.txt` or `CMakeLists.txt`, count as code.
+- **Small follow-ups are your call.** Once the session has a reviewed state,
+  the hook measures what changed since then. If that's 20 lines or fewer in
+  total, Claude asks you whether to do a full review or a quick check (re-read
+  the changed lines, update stale docs, run linters and tests, no review
+  skills). Larger changes, and the first review of a session, get the full
+  review without asking. If only docs changed since the last review, it takes
+  the quick docs re-read even when reviewed code is still uncommitted.
+- **One review per turn.** After it asks for a review in one of your turns, it
+  lets the review's own fixes through for the rest of that turn, even if they
+  are large. Background-task and system notifications don't count as new
+  turns.
 - **Quiet when nothing changed.** It fingerprints the repository's files and
   stays silent when they match what it last asked about, or what the last
   review left, in the same session. Question-only turns can always finish
@@ -100,7 +115,8 @@ rather than replacing the file.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where the hook keeps its per-session fingerprints |
+| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where the hook keeps its per-session state |
+| `AUTO_REVIEW_SMALL_LINES` | `20` | Changed lines (added plus removed) since the last review at or below which Claude offers a quick check |
 
 ### Tests
 
@@ -108,6 +124,7 @@ rather than replacing the file.
 bash coding/auto-review/claude/auto-review.test.sh
 ```
 
-The tests cover each branch, the JSON output, the quiet-when-unchanged logic
-and that the real Git index isn't modified. They need Python only as a JSON
+The tests cover each branch, the JSON output, the quiet-when-unchanged logic,
+the small-change choice, one review per turn, and that the real Git index
+isn't modified. They need Python only as a JSON
 checker.
