@@ -35,6 +35,15 @@ printf 'b\n' >> "$R/a.py"; rm "$R/gone.py"; printf 'n\n' > "$R/new.py"; printf '
 [ -z "$(cd "$R" && rt paths HEAD -- nomatch.py)" ] && [ "$(cd "$R" && rt paths HEAD new.py)" = "new.py" ] \
   && ok "paths treats -- as a separator, not a path" || bad "paths -- handling"
 
+# 3c. A staged rename lists both the old and the new path.
+RR=$(newrepo); git -C "$RR" mv doc.md moved.md
+[ "$(cd "$RR" && rt paths HEAD)" = "$(printf 'doc.md\nmoved.md')" ] \
+  && ok "paths lists both sides of a rename" || bad "rename: got $(cd "$RR" && rt paths HEAD | tr '\n' ' ')"
+
+# 3d. A path containing a newline is refused, not split into bogus paths.
+RN=$(newrepo); printf 'x\n' > "$RN/bad"$'\n'"name.py"
+(cd "$RN" && rt paths HEAD >/dev/null 2>&1) && bad "paths accepted a newline path" || ok "paths refuses a newline path"
+
 # 4. The fingerprint is the same in the repository and in a disposable copy.
 BASE=$(git -C "$R" rev-parse HEAD)
 F1=$(cd "$R" && rt fingerprint --base "$BASE" "$WORK/list")

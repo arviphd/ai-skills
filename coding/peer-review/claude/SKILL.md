@@ -26,10 +26,11 @@ target; do not send material outside the scope.
 ## Helper script
 
 The mechanical steps (the fingerprint, the disposable copy and the whole-tree
-guard) are done by `scripts/review-tools.sh` in this skill's base directory;
-below it is `$TOOLS`. Each subcommand prints one result and exits non-zero on
-failure. If any call fails, stop and report the error rather than working
-around it. Its tests are `scripts/review-tools.test.sh`.
+guard) are done by `scripts/review-tools.sh` in this skill's base directory.
+Set `TOOLS=<this skill's base directory>/scripts/review-tools.sh` once; the
+steps below call it as `bash "$TOOLS" ...`. Each subcommand prints one result
+and exits non-zero on failure. If any call fails, stop and report the error
+rather than working around it. Its tests are `scripts/review-tools.test.sh`.
 
 ## 1. Scope and fingerprint
 
@@ -61,14 +62,15 @@ around it. Its tests are `scripts/review-tools.test.sh`.
 Before Claude's own review starts, check that Gemini is ready. Locate the CLI
 with `command -v agy`, falling back to `~/.gemini/bin/agy`, then run
 `agy --version` and `agy models`. If `agy models` fails, lists no models, or
-asks to sign in, stop and ask the user to sign in (through the extension or by
-running `agy` once) before going further. If `agy` doesn't exist, stop and tell the user that `agy` comes with the Google
-Antigravity extension for VS Code: install it from the Marketplace
+any later call reports that sign-in is needed, stop and ask the user to sign
+in (through the extension or by running `agy` once) before going further.
+
+If `agy` doesn't exist, stop and tell the user that `agy` comes with the
+Google Antigravity extension for VS Code: install it from the Marketplace
 (`Google.google-antigravity`), click its icon in the Activity Bar and sign in,
 which installs `agy`. Without VS Code, the CLI installs directly with
 `curl -fsSL https://antigravity.google/cli/install.sh | bash`; the user runs
-that themselves. If a call reports that sign-in is needed, stop and ask the
-user to sign in, through the extension or by running `agy` once. Do not substitute a self-review.
+that themselves. Do not substitute a self-review.
 
 Pick one mode per turn. The two modes differ in what Gemini is able to do:
 
@@ -245,5 +247,6 @@ State the scope, the approved fingerprint (or why the review did not converge),
 each material finding with its disposition and fix, the validation run, and
 residual evidence gaps. Say which mode Gemini ran in, since a Static review
 contains no executed checks. If Executing mode was used, say that the guard
-covers only non-ignored files inside the repository. Delete the disposable copy. Create no handoff or
-ledger file unless the user asks for an audit record.
+covers only non-ignored files inside the repository. Delete the disposable
+copy. Create no handoff or ledger file unless the user asks for an audit
+record.

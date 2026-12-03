@@ -5,7 +5,8 @@
 #
 #   review-tools.sh paths BASE [--] [PATHSPEC...]
 #       From the repository: write the sorted in-scope paths, one per line,
-#       for a code diff against BASE (changed, deleted and untracked files).
+#       for a code diff against BASE (changed, deleted and untracked files; a
+#       rename is listed as its deleted old path and its new path).
 #   review-tools.sh fingerprint [--base BASE] LISTFILE
 #       Fingerprint the paths listed in LISTFILE (one per line), relative to
 #       the current directory. Works the same in the repository and in a
@@ -36,9 +37,14 @@ cmd_paths() {
   local base=$1; shift
   [ "${1:-}" = "--" ] && shift
   git rev-parse --verify --quiet "$base^{commit}" >/dev/null || die "unknown base: $base"
-  { git diff --name-only -z "$base" -- "$@"
+  # --no-renames: a rename must list its old path too, or the fingerprint
+  # never records that path's deletion.
+  { git diff --name-only --no-renames -z "$base" -- "$@"
     git ls-files -o --exclude-standard -z -- "$@"; } \
-    | tr '\0' '\n' | grep -v '^$' | LC_ALL=C sort -u
+    | while IFS= read -r -d '' f; do
+        case $f in *$'\n'*) die "path with a newline: $f";; esac
+        [ -n "$f" ] && printf '%s\n' "$f"
+      done | LC_ALL=C sort -u
 }
 
 cmd_fingerprint() {
