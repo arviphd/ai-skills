@@ -68,10 +68,12 @@ systems). The review pass uses Claude Code's bundled
 [`/code-review`](https://code.claude.com/docs/en/code-review-local) and
 [`/simplify`](https://code.claude.com/docs/en/commands) skills, which come
 with Claude Code; see [bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
-The full review then asks for a Gemini pass with the
-[`review-with-gemini`](../peer-review/) skill. That part is optional: without
-the skill, or if `agy` is missing or signed out, Claude says so and finishes
-without it.
+The full review then asks for a Gemini pass with the `review-with-gemini`
+skill, which is part of this repository: it's the Claude Code version of
+[peer review](../peer-review/), in `coding/peer-review/claude/`. Install it as
+`~/.claude/skills/review-with-gemini/` and set up `agy` as described on that
+page. The Gemini pass is optional: without the skill, or if `agy` is missing
+or signed out, Claude says so and finishes without it.
 
 ```sh
 mkdir -p "$HOME/.claude/hooks"
