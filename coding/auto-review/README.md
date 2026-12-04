@@ -68,6 +68,10 @@ systems). The review pass uses Claude Code's bundled
 [`/code-review`](https://code.claude.com/docs/en/code-review-local) and
 [`/simplify`](https://code.claude.com/docs/en/commands) skills, which come
 with Claude Code; see [bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
+The full review then asks for a Gemini pass with the
+[`review-with-gemini`](../peer-review/) skill. That part is optional: without
+the skill, or if `agy` is missing or signed out, Claude says so and finishes
+without it.
 
 ```sh
 mkdir -p "$HOME/.claude/hooks"
@@ -88,13 +92,18 @@ are being made.
 
 - **Sized to the change.** If code changed, it asks for `/code-review` and
   `/simplify` over the whole uncommitted diff, a check of the docs that
-  describe the changed behaviour, and the project's linters and tests. If only
+  describe the changed behaviour, and the project's linters and tests. Then
+  Gemini reviews the same diff in read-only (Static) mode through
+  `review-with-gemini`; Claude checks each finding against the code and fixes
+  the confirmed ones, for up to 3 Gemini rounds or until Gemini approves, and
+  reports anything still disputed. If only
   documentation changed (`.md`, `.txt`, `.rst`), it asks for a quick re-read
   with no subagent. Build files that look like text, such as
   `requirements.txt` or `CMakeLists.txt`, count as code.
 - **Small follow-ups are your call.** Once the session has a reviewed state,
-  the hook measures what changed since then. If that's 20 lines or fewer in
-  total, Claude asks you whether to do a full review or a quick check (re-read
+  the hook measures what changed since then, counting only code lines: test
+  files and docs don't count toward the size, though they still decide which
+  kind of review runs. If that's 20 lines or fewer in total, Claude asks you whether to do a full review or a quick check (re-read
   the changed lines, update stale docs, run linters and tests, no review
   skills). Larger changes, and the first review of a session, get the full
   review without asking. If only docs changed since the last review, it takes
@@ -116,7 +125,7 @@ are being made.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where the hook keeps its per-session state |
-| `AUTO_REVIEW_SMALL_LINES` | `20` | Changed lines (added plus removed) since the last review at or below which Claude offers a quick check |
+| `AUTO_REVIEW_SMALL_LINES` | `20` | Changed non-test code lines (added plus removed) since the last review at or below which Claude offers a quick check |
 
 ### Tests
 

@@ -116,12 +116,20 @@ if [ -n "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&
       delta=$(git -C "$cwd" -c core.quotepath=off diff --numstat --no-renames "$prev" "$tree" 2>/dev/null)
       if [ -n "$delta" ]; then
         paths=$(printf '%s\n' "$delta" | cut -f3-)
-        lines=$(printf '%s\n' "$delta" | awk '{ if ($1 == "-") n += 100000; else n += $1 + $2 } END { print n + 0 }')
-        files=$(printf '%s\n' "$delta" | grep -c .)
+        # Only non-test code lines size the change: a rename that ripples through tests, a new test or a doc
+        # edit is not what makes a change large (a turn of ten lines of logic was sent to the full pass by its
+        # test and its doc lines). Docs and tests still decide WHICH review runs, through `paths` above.
+        counted=$(printf '%s\n' "$delta" | awk -F'\t' '
+          { p = $3 }
+          p ~ /\.(md|markdown|txt|rst)$/ && p !~ /(^|\/)(requirements[^\/]*|constraints[^\/]*|CMakeLists)\.txt$/ { next }
+          p ~ /(^|\/)tests?\// || p ~ /(^|\/)test_[^\/]*$/ || p ~ /_test\.[^\/]*$/ || p ~ /\.test\.[^\/]*$/ { next }
+          { if ($1 == "-") n += 100000; else n += $1 + $2; f += 1 }
+          END { print n + 0, f + 0 }')
+        lines=${counted%% *}; files=${counted#* }
       fi
     fi
     small_lines="${AUTO_REVIEW_SMALL_LINES:-20}"
-    full="do the final pass AFTER your last edit and over the WHOLE uncommitted diff (git diff HEAD plus new files), not only this turn: run the /code-review skill at medium effort for correctness bugs, then the /simplify skill for code longer than needed, and apply the fixes; search the repository docs for every behaviour you changed (capability, architecture and verification docs, plans, READMEs, docstrings) and update what is stale; run the mechanical checks on the changed files (the linters the repository uses, a line-length check, the relevant test suites). If a fix edits a file after the review, re-check that edit."
+    full="do the final pass AFTER your last edit and over the WHOLE uncommitted diff (git diff HEAD plus new files), not only this turn: run the /code-review skill at medium effort for correctness bugs, then the /simplify skill for code longer than needed, and apply the fixes; search the repository docs for every behaviour you changed (capability, architecture and verification docs, plans, READMEs, docstrings) and update what is stale; run the mechanical checks on the changed files (the linters the repository uses, a line-length check, the relevant test suites). Then, with those fixes in, run the review-with-gemini skill over the same whole diff in Static mode (Gemini reviews only): validate each finding against the code, fix the confirmed ones, and continue until Gemini approves the current fingerprint or 3 Gemini rounds have run, reporting any finding still disputed; if agy is missing or not signed in, say so and finish without it. If a fix edits a file after the review, re-check that edit."
     last_words="After the review, end your turn with the complete answer for the user (the findings, plus any fixes the review made), so it is the last thing they read; if the turn needed no review, add nothing."
     # A path that is not a known doc extension makes this a code turn. Files
     # with no extension at all (Makefile, a bare script) count as code: the
@@ -135,7 +143,7 @@ if [ -n "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&
       # the full pass by default: the user chooses. Anything larger, or the
       # first stop of a session, gets the full pass without asking.
       if [ -n "$lines" ] && [ "$lines" -le "$small_lines" ] 2>/dev/null; then
-        reason="This repository has uncommitted code changes, and only $lines lines in $files file(s) changed since the state this session last reviewed. If you made no concrete changes this turn, or you already reviewed this exact state, simply stop. Otherwise ask the user with the AskUserQuestion tool whether they want a full review or a quick check of this small change, then do what they choose; if you cannot ask the user, do the full review. QUICK CHECK: re-read only the lines changed since the last review for correctness, update any doc those lines make stale, and run the linters and the relevant tests for the changed files; do NOT launch a review subagent and do NOT invoke the code-review or simplify skills. FULL REVIEW: $full $last_words"
+        reason="This repository has uncommitted code changes, and only $lines lines of non-test code in $files file(s) changed since the state this session last reviewed. If you made no concrete changes this turn, or you already reviewed this exact state, simply stop. Otherwise ask the user with the AskUserQuestion tool whether they want a full review or a quick check of this small change, then do what they choose; if you cannot ask the user, do the full review. QUICK CHECK: re-read only the lines changed since the last review for correctness, update any doc those lines make stale, and run the linters and the relevant tests for the changed files; do NOT launch a review subagent and do NOT invoke the code-review or simplify skills. FULL REVIEW: $full $last_words"
       else
         reason="This repository has uncommitted code changes. If you made no concrete changes this turn, or you already reviewed this exact state, simply stop. Otherwise $full $last_words"
       fi

@@ -162,10 +162,20 @@ fi
 #      quick. The first stop of a session (test 13) must not offer the choice.
 echo q >> "$T/f.py"; small=$(run)
 if printf '%s' "$small" | valid_json && printf '%s' "$small" | grep -q 'AskUserQuestion' \
-   && printf '%s' "$small" | grep -q 'only 1 lines in 1 file' && printf '%s' "$small" | grep -q 'QUICK CHECK'; then
+   && printf '%s' "$small" | grep -q 'only 1 lines of non-test code in 1 file' && printf '%s' "$small" | grep -q 'QUICK CHECK'; then
   ok "a small change since the last review asks full or quick"
 else
   bad "small-change tier"
+fi
+
+# 14b2. Tests and docs do not size a change: two lines of code with a 30-line test and a doc edit still asks.
+mkdir -p "$T/tests"; echo q2 >> "$T/f.py"; echo q3 >> "$T/f.py"
+for i in $(seq 1 30); do echo "assert $i"; done > "$T/tests/test_f.py"; echo words > "$T/notes.md"
+sized=$(run)
+if printf '%s' "$sized" | grep -q 'AskUserQuestion' && printf '%s' "$sized" | grep -q 'only 2 lines of non-test code in 1 file'; then
+  ok "test and doc lines do not make a change large"
+else
+  bad "test or doc lines counted toward the size"
 fi
 
 # 14c. A large change since the last reviewed state -> full review, no choice.
@@ -212,7 +222,7 @@ else
 fi
 # ...and the state those quiet stops recorded is the baseline for the next turn:
 # one line since then is a small change, not everything since the review.
-printf '%s' "$next_turn" | grep -q 'only 1 lines in 1 file' \
+printf '%s' "$next_turn" | grep -q 'only 1 lines of non-test code in 1 file' \
   && ok "the review's own fixes become the reviewed state" || bad "quiet stops did not record the state"
 
 # 15. The fingerprint never touches the repository's real index.
