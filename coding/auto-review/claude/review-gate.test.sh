@@ -266,6 +266,10 @@ if [ -z "$TOOLS" ]; then bad "review-tools.sh not found: approval tests skipped"
     && ok "a command run before the push is not covered by the approval" || bad "step before the push accepted: $q"
   q1=$(call V "git push origin $br 2>&1 | grep -C 2 remote" "$R"); q2=$(call V 'git push origin @' "$R")
   [ -z "$q1" ] && [ -z "$q2" ] && ok "grep -C after the push and @ as the refspec pass" || bad "honest push refused: [$q1] [$q2]"
+  # Gemini (ai-skills review): a tag hidden behind a deletion, a bare :, env -C.
+  turn TG2 t1; q1=$(call TG2 'git push origin tag v-evil :old' "$R"); q2=$(call V 'git push origin :' "$R"); q3=$(call V "env -C $R git push origin $br" "$R"; call V "env -iC $R git push origin $br" "$R")
+  denied "$q1" && printf '%s' "$q2" | grep -q 'bare :' && [ "$(printf '%s' "$q3" | grep -o 'without cd, -C' | wc -l)" -eq 2 ] \
+    && ok "a tag beside a deletion, a bare :, and env -C are not let through" || bad "deletion+tag, bare :, env -C: [$q1] [$q2] [$q3]"
   g tag -d v-evil v-ok
   g checkout -q -b feat/checkout; q=$(call V 'git push origin feat/checkout' "$R"); g checkout -q "$br"; g branch -q -D feat/checkout
   [ -z "$q" ] && ok "a branch named feat/checkout is not taken for a checkout command" || bad "feat/checkout refused: $q"

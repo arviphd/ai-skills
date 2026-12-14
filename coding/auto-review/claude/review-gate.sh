@@ -149,7 +149,10 @@ real_sub() {
         if printf '%s\n' "$words" | grep -qx -- '--tags'; then tags_known --tags && continue
         elif [ -n "$tags" ] && tags_known $tags; then continue; fi
       elif ! printf '%s\n' "$refs" | grep -qv '^:.'; then
-        continue # every refspec deletes a branch (a bare : pushes, so it counts)
+        # every refspec deletes a branch (a bare : pushes, so it counts), and
+        # any tags pushed with them are already on a remote
+        if printf '%s\n' "$words" | grep -qx -- '--tags'; then tags_known --tags && continue
+        elif [ -z "$tags" ] || tags_known $tags; then continue; fi
       fi
     fi
     sub_words=$words; sub_count=$n1; sub_read=1; sub_first=0; [ $nb -eq 1 ] && sub_first=1
@@ -220,8 +223,8 @@ approval_ok() {
   local val ahead base list out up mb missing tools tmp fp
   [ -f "$rec" ] || { why="there is no approval record at $rec"; return 1; }
   # The approval is judged on the session folder's repository, so the push must run there.
-  if [ -z "$top" ] || printf '%s' "$cmd" | grep -Eq 'git[^;&|]*[[:space:]]-C|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE='; then
-    why="the push must run from the session folder's own repository, without cd, -C, --git-dir, --work-tree, GIT_DIR or GIT_WORK_TREE"; return 1
+  if [ -z "$top" ] || printf '%s' "$cmd" | grep -Eq 'git[^;&|]*[[:space:]]-C|env[^;&|]*[[:space:]](-[[:alnum:]]*C|--chdir)|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|GIT_COMMON_DIR='; then
+    why="the push must run from the session folder's own repository, without cd, -C, env -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or GIT_COMMON_DIR"; return 1
   fi
   # The check sees the repository before the command runs, so nothing may run
   # before the push (a cd, a commit, a checkout, a script that commits or tags).
@@ -250,7 +253,7 @@ approval_ok() {
     [ "$r" = tag ] && { skip=1; continue; }
     src=${r#+}; src=${src%%:*}
     case $src in
-      ''|HEAD|@) ;;
+      ''|HEAD|@) case $r in :|+:) why="a bare : pushes every matching branch"; return 1 ;; esac ;;
       refs/tags/*) case $r in *:*:*) why="the push sends a tag to a branch"; return 1 ;;
                      *:*) case ${r#*:} in refs/tags/*) ;; *) why="the push sends a tag to a branch"; return 1 ;; esac ;; esac
                    tag_ok "${src#refs/tags/}" || return 1 ;;
