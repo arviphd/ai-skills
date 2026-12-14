@@ -207,6 +207,10 @@ if [ -z "$TOOLS" ]; then bad "review-tools.sh not found: approval tests skipped"
   q0=$(call V "git -C $R push origin main" "$T"); q=$(call V "git -C $R2 push origin main" "$R")
   q2=$(call V "cd $R && git push origin main" "$R"); rm -rf "$R2"
   q3=$(call V 'git -C $R push origin main' "$R")
+  # a commit in a named repository keeps that repository when a dry-run push follows
+  turn DR t1; call DR "git -C $R commit -m x && git push --dry-run" "$T" >/dev/null
+  case $(cat "$AUTO_REVIEW_STATE_DIR/DR.gate-commit") in "t1 $(git -C "$R" rev-parse HEAD)") ok "a commit's repository survives a dry-run push in the same command" ;;
+    *) bad "commit repository lost: $(cat "$AUTO_REVIEW_STATE_DIR/DR.gate-commit")" ;; esac
   [ -z "$q0" ] && printf '%s' "$q" | grep -q 'the approval record is for' && printf '%s' "$q2" | grep -q 'first command' \
     && printf '%s' "$q3" | grep -q 'cannot read the folder' \
     && ok "git -C is judged in the repository it names; cd first is refused" || bad "git -C / cd: [$q0] [$q] [$q2] [$q3]"

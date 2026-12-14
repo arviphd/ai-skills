@@ -187,8 +187,9 @@ p1=$(prompt 'fix the thing'); echo t1 >> "$T/f.py"; asked=$(run)
 for i in $(seq 1 30); do echo "fix $i"; done >> "$T/f.py"; fixes=$(run)
 n1=$(prompt '<task-notification> a reviewer finished'); echo t2 >> "$T/f.py"; after_note=$(run)
 n2=$(prompt '\n<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]'); echo t3 >> "$T/f.py"; after_note2=$(run)
+n3=$(prompt '<agent-message from=\\"x\\">\n[Subagent hand-back] done'); echo t3b >> "$T/f.py"; after_note3=$(run)
 sleep 1; p2=$(prompt 'now another change'); echo t4 >> "$T/notes.md"; next_turn=$(run)
-if [ -z "$p1$n1$n2$p2" ] && [ -n "$asked" ] && [ -z "$fixes" ] && [ -z "$after_note" ] && [ -z "$after_note2" ] && [ -n "$next_turn" ]; then
+if [ -z "$p1$n1$n2$n3$p2" ] && [ -n "$asked" ] && [ -z "$fixes" ] && [ -z "$after_note" ] && [ -z "$after_note2" ] && [ -z "$after_note3" ] && [ -n "$next_turn" ]; then
   ok "one review per user turn; a notification is not a new turn"
 else
   bad "review asked twice in one turn, or a new turn not asked"
@@ -238,8 +239,9 @@ for i in $(seq 1 55); do
   printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"prompt number %s with \\"quotes\\" and a long tail that goes past eighty characters for sure"}' "$i" | bash "$H"
 done
 printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"<task-notification> done"}' | bash "$H"
+printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"<agent-message from=\\"x\\">\\n[Subagent hand-back] done"}' | bash "$H"
 TLOG="$AUTO_REVIEW_STATE_DIR/TL.turn-log"
-if [ "$(wc -l < "$TLOG")" -eq 50 ] && tail -1 "$TLOG" | grep -q 'prompt number 55 with' && ! grep -q 'task-notification' "$TLOG" \
+if [ "$(wc -l < "$TLOG")" -eq 50 ] && tail -1 "$TLOG" | grep -q 'prompt number 55 with' && ! grep -q 'task-notification\|agent-message' "$TLOG" \
    && [ "$(tail -1 "$TLOG" | cut -d' ' -f2- | wc -c)" -le 90 ]; then
   ok "the turn log keeps the first 80 characters of the last 50 turn-starting prompts"
 else bad "turn log: $(wc -l < "$TLOG") lines, last: $(tail -1 "$TLOG")"; fi

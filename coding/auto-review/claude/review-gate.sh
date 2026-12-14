@@ -101,20 +101,12 @@ GIT_PRE='(^|[;&|(){`])[[:space:]]*('"$PREFIX"'[[:space:]]+)*([^[:space:];&|()`]*
 GIT_OPTS='([[:space:]]+(-[cC][[:space:]]*'"$TOK"'|--(git-dir|work-tree|namespace|super-prefix|config-env)[[:space:]]+'"$TOK"'|--[A-Za-z-]+(='"$TOK"')?|-[pP]))*'
 git_head() { printf '%s' "${GIT_PRE}${GIT_OPTS}[[:space:]]+$1"; } # up to the subcommand
 
-# real_sub <sub>: does some simple command run git <sub> for real? The command
-# is split into simple commands at ; & | ( ) { } backticks and newlines, and each
-# is judged on its own words (quoted runs and redirections dropped): --dry-run
-# and --help change nothing, and a push that only deletes branches (--delete,
-# -d, :branch) or only pushes tags whose commits the remotes already hold
-# carries no new code. If the whole command
-# holds more matches than the pieces do (a separator inside a quoted value cut
-# one apart), it counts. A quoted value spanning lines is caught by also
-# matching the command with its lines joined.
 # git_dir <segment> <head>: the folder git runs in: the session folder, or the
 # one a single -C names. Empty when it cannot be read (two -C, a $, a backtick
 # or a backslash).
 git_dir() {
   local pre v n
+  case $1 in *-C*) ;; *) printf '%s' "$cwd"; return ;; esac
   pre=$(printf '%s' "$1" | grep -Eo "$2" | head -1)
   n=$(printf '%s' "$pre" | grep -Eo '[[:space:]]-C' | wc -l)
   [ "$n" -eq 0 ] && { printf '%s' "$cwd"; return; }
@@ -127,13 +119,21 @@ git_dir() {
 # tags_known <tag>... | --tags: do the remotes already hold every tagged commit?
 # (judged in $dir, the folder git runs in)
 tags_known() {
-  local t r tt; [ -n "$dir" ] || return 1
-  tt=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null); [ -n "$tt" ] || return 1
-  if [ "$1" = --tags ]; then r=$(git -C "$tt" rev-list -n1 --tags --not --remotes 2>/dev/null) && [ -z "$r" ]; return; fi
+  local t r; [ -n "$dir" ] || return 1
+  if [ "$1" = --tags ]; then r=$(git -C "$dir" rev-list -n1 --tags --not --remotes 2>/dev/null) && [ -z "$r" ]; return; fi
   for t in "$@"; do
-    r=$(git -C "$tt" rev-list -n1 "refs/tags/$t" --not --remotes 2>/dev/null) && [ -z "$r" ] || return 1
+    r=$(git -C "$dir" rev-list -n1 "refs/tags/$t" --not --remotes 2>/dev/null) && [ -z "$r" ] || return 1
   done
 }
+# real_sub <sub>: does some simple command run git <sub> for real? The command
+# is split into simple commands at ; & | ( ) { } backticks and newlines, and each
+# is judged on its own words (quoted runs and redirections dropped): --dry-run
+# and --help change nothing, and a push that only deletes branches (--delete,
+# -d, :branch) or only pushes tags whose commits the remotes already hold
+# carries no new code. If the whole command
+# holds more matches than the pieces do (a separator inside a quoted value cut
+# one apart), it counts. A quoted value spanning lines is caught by also
+# matching the command with its lines joined.
 real_sub() {
   local head re seg args words raw refs tags dir saw=0 nb=0 n1 n2
   head=$(git_head "$1"); re="$head([^[:alnum:]_-]|\$)"
@@ -174,18 +174,20 @@ real_sub() {
         fi
       fi
     fi
-    sub_words=$words; sub_count=$n1; sub_read=1; sub_first=$((nb == 1)); sub_dir=$dir
+    sub_words=$words; sub_count=$n1; sub_read=1; sub_first=$((nb == 1)); gdir=$dir
     return 0
   done <<EOF
 $(printf '%s\n' "$cmd" | tr ';&|(){}`' '\n')
 EOF
-  sub_words=""; sub_count=$n1; sub_read=0; sub_first=0; sub_dir=""
-  [ $saw -lt "$n1" ]
+  sub_words=""; sub_count=$n1; sub_read=0; sub_first=0
+  [ $saw -lt "$n1" ] || return 1
+  gdir="" # counted from a match no segment could read: its folder is unknown
 }
 cwd=$(field cwd)
 is_commit=0; is_push=0
-real_sub commit && { is_commit=1; gdir=$sub_dir; }
-real_sub push && { is_push=1; gdir=$sub_dir; }
+gdir=""   # the folder git runs in, set by the matching real_sub
+real_sub commit && is_commit=1
+real_sub push && is_push=1
 [ $is_commit -eq 0 ] && [ $is_push -eq 0 ] && exit 0
 
 session=$(field session_id)
