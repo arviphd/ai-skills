@@ -19,21 +19,21 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
 # A tiny pure-bash JSON validator is not available; use python only as a TEST
 # tool (not a hook dependency). Skip JSON-parse assertions if python is absent.
 PY=""
-command -v python  >/dev/null 2>&1 && PY=python
-[ -z "$PY" ] && command -v python3 >/dev/null 2>&1 && PY=python3
+command -v python3 >/dev/null 2>&1 && PY=python3
 
 valid_json() { # stdin -> 0 if valid JSON
   [ -z "$PY" ] && return 0
   "$PY" -c 'import sys,json; json.load(sys.stdin)' 2>/dev/null
 }
 
-# 1. Invariant: the VALUE of each single-line reason="..." assignment contains no
+# 1. Invariant: the VALUE of each single-line reason*="..." assignment (reason,
+#    reason_quick, reason_end) contains no
 #    " or \. Strip the leading `reason="` and trailing `"` (the bash quoting),
 #    then check what's left. NOTE: this is line-oriented -- a multi-line or
 #    +=-concatenated reason could evade it; tests #5/#6 (valid_json on real hook
 #    output) are the backstop that catches a resulting malformed JSON.
-if grep -E '^[[:space:]]*reason=' "$H" \
-     | sed -E 's/^[[:space:]]*reason="(.*)"[[:space:]]*$/\1/' \
+if grep -E '^[[:space:]]*reason[a-z_]*=' "$H" \
+     | sed -E 's/^[[:space:]]*reason[a-z_]*="(.*)"[[:space:]]*$/\1/' \
      | grep -qE '["\\]'; then
   bad "reason string values must not contain double-quote or backslash"
 else
@@ -57,13 +57,18 @@ T=$(mktemp -d)
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 printf '%s' "$out" | valid_json && ok "non-git cwd emits valid JSON" || bad "non-git JSON"
+printf '%s' "$out" | grep -q 'QUICK CHECK' && ! printf '%s' "$out" | grep -q 'AskUserQuestion' \
+  && ok "outside a repo the stop asks only for the quick check" || bad "non-git cwd escalated the stop check"
 
-# 6. Dirty git repo, CODE changed -> block with valid JSON forcing /code-review.
+# 6. Dirty git repo, CODE changed -> the quick check only. The detailed review
+#    moved to the commit and push gates (review-gate.sh), so the stop must not
+#    ask the user to choose a review or summon the review skills.
 T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
-if printf '%s' "$out" | valid_json && printf '%s' "$out" | grep -q '/code-review'; then
-  ok "dirty repo with code forces /code-review with valid JSON"
+if printf '%s' "$out" | valid_json && printf '%s' "$out" | grep -q 'QUICK CHECK' \
+   && printf '%s' "$out" | grep -q 'Do NOT launch a review subagent' && ! printf '%s' "$out" | grep -q 'AskUserQuestion'; then
+  ok "dirty repo with code asks for the quick check with valid JSON"
 else
   bad "dirty repo code branch"
 fi
@@ -75,7 +80,7 @@ out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 if printf '%s' "$out" | valid_json \
    && printf '%s' "$out" | grep -q 'documentation only' \
-   && ! printf '%s' "$out" | grep -q '/code-review'; then
+   && ! printf '%s' "$out" | grep -q 'QUICK CHECK'; then
   ok "docs-only repo takes the cheap inline branch"
 else
   bad "docs-only branch"
@@ -93,14 +98,14 @@ printf '%s' "$out" | grep -q 'documentation only' \
 T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/a.md"; echo y > "$T/s.py"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
-printf '%s' "$out" | grep -q '/code-review' \
+printf '%s' "$out" | grep -q 'QUICK CHECK' \
   && ok "mixed docs and code takes the code branch" || bad "mixed branch"
 
 # 10. Extensionless file (Makefile, bare script) counts as code, not docs.
 T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/Makefile"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
-printf '%s' "$out" | grep -q '/code-review' \
+printf '%s' "$out" | grep -q 'QUICK CHECK' \
   && ok "extensionless file counts as code" || bad "extensionless branch"
 
 # 10b. Operational files wearing a doc extension count as code. requirements.txt
@@ -109,7 +114,7 @@ for f in requirements.txt requirements-dev.txt CMakeLists.txt constraints.txt; d
   T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/$f"
   out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
   rm -rf "$T"
-  printf '%s' "$out" | grep -q '/code-review' \
+  printf '%s' "$out" | grep -q 'QUICK CHECK' \
     && ok "$f counts as code" || bad "$f misclassified as docs"
 done
 
@@ -141,8 +146,8 @@ fi
 T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
 run() { printf '{"hook_event_name":"Stop","session_id":"S1","cwd":"%s"%s}' "$T" "${1:-}" | bash "$H"; }
 first=$(run); second=$(run); echo y >> "$T/f.py"; third=$(run)
-if printf '%s' "$first" | grep -q '/code-review' && ! printf '%s' "$first" | grep -q 'QUICK CHECK' \
-   && [ -z "$second" ] && printf '%s' "$third" | grep -q '/code-review'; then
+if printf '%s' "$first" | grep -q 'QUICK CHECK' \
+   && [ -z "$second" ] && printf '%s' "$third" | grep -q 'QUICK CHECK'; then
   ok "unchanged state is quiet; a new edit asks again"
 else
   bad "skip when unchanged"
@@ -152,58 +157,26 @@ fi
 #     review on the next turn, and a new untracked file still counts as a change.
 echo z >> "$T/f.py"; active=$(run ',"stop_hook_active":true'); after=$(run)
 echo n > "$T/new.py"; untracked=$(run)
-if [ -z "$active" ] && [ -z "$after" ] && printf '%s' "$untracked" | grep -q '/code-review'; then
+if [ -z "$active" ] && [ -z "$after" ] && printf '%s' "$untracked" | grep -q 'QUICK CHECK'; then
   ok "a finished review records its state; a new file asks again"
 else
   bad "review-pass state or untracked change"
 fi
 
-# 14b. Small code change since the last reviewed state -> ask the user, full or
-#      quick. The first stop of a session (test 13) must not offer the choice.
-echo q >> "$T/f.py"; small=$(run)
-if printf '%s' "$small" | valid_json && printf '%s' "$small" | grep -q 'AskUserQuestion' \
-   && printf '%s' "$small" | grep -q 'only 1 lines of non-test code in 1 file' && printf '%s' "$small" | grep -q 'QUICK CHECK'; then
-  ok "a small change since the last review asks full or quick"
+# 14b. A large change still gets only the quick check: size no longer escalates
+#      the stop to a full review or a question to the user.
+for i in $(seq 1 60); do echo "line $i"; done >> "$T/f.py"; large=$(run)
+if printf '%s' "$large" | grep -q 'QUICK CHECK' && ! printf '%s' "$large" | grep -q 'AskUserQuestion'; then
+  ok "a large change still gets only the quick check"
 else
-  bad "small-change tier"
+  bad "a large change escalated the stop check"
 fi
-
-# 14b2. Tests and docs do not size a change: two lines of code with a 30-line test and a doc edit still asks.
-mkdir -p "$T/tests"; echo q2 >> "$T/f.py"; echo q3 >> "$T/f.py"
-for i in $(seq 1 30); do echo "assert $i"; done > "$T/tests/test_f.py"; echo words > "$T/notes.md"
-sized=$(run)
-if printf '%s' "$sized" | grep -q 'AskUserQuestion' && printf '%s' "$sized" | grep -q 'only 2 lines of non-test code in 1 file'; then
-  ok "test and doc lines do not make a change large"
-else
-  bad "test or doc lines counted toward the size"
-fi
-
-# 14c. A large change since the last reviewed state -> full review, no choice.
-for i in $(seq 1 30); do echo "line $i"; done >> "$T/f.py"; large=$(run)
-if printf '%s' "$large" | grep -q '/code-review' && ! printf '%s' "$large" | grep -q 'AskUserQuestion'; then
-  ok "a large change since the last review forces the full review"
-else
-  bad "large change offered the quick check"
-fi
-
-# 14d. The threshold is the total over files: two files, 12 lines each.
-for i in $(seq 1 12); do echo "a $i"; done >> "$T/f.py"; for i in $(seq 1 12); do echo "b $i"; done >> "$T/new.py"
-spread=$(run)
-! printf '%s' "$spread" | grep -q 'AskUserQuestion' && printf '%s' "$spread" | grep -q '/code-review' \
-  && ok "lines are summed across files" || bad "per-file line count"
 
 # 14e. Only a doc changed since the last reviewed state, with code still
 #      uncommitted -> the cheap docs branch, not a re-review of the code.
 echo note > "$T/notes.md"; docs=$(run)
-printf '%s' "$docs" | grep -q 'documentation only' && ! printf '%s' "$docs" | grep -q '/code-review' \
+printf '%s' "$docs" | grep -q 'documentation only' && ! printf '%s' "$docs" | grep -q 'QUICK CHECK' \
   && ok "a doc edit on top of reviewed code takes the docs branch" || bad "doc edit re-reviewed the code"
-
-# 14f. A state file from the older one-word format has no tree to compare
-#      against -> full review, no choice.
-for f in "$AUTO_REVIEW_STATE_DIR"/S1-*; do printf 'oldformatfingerprint\n' > "$f"; done
-echo o >> "$T/f.py"; old=$(run)
-printf '%s' "$old" | grep -q '/code-review' && ! printf '%s' "$old" | grep -q 'AskUserQuestion' \
-  && ok "an old-format state file falls back to the full review" || bad "old-format state"
 
 # 14g. One review per user turn. After a prompt, the first stop asks; a later
 #      stop of the same turn (the review's own fixes, made after a pause for
@@ -214,15 +187,17 @@ p1=$(prompt 'fix the thing'); echo t1 >> "$T/f.py"; asked=$(run)
 for i in $(seq 1 30); do echo "fix $i"; done >> "$T/f.py"; fixes=$(run)
 n1=$(prompt '<task-notification> a reviewer finished'); echo t2 >> "$T/f.py"; after_note=$(run)
 n2=$(prompt '\n<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]'); echo t3 >> "$T/f.py"; after_note2=$(run)
-sleep 1; p2=$(prompt 'now another change'); echo t4 >> "$T/f.py"; next_turn=$(run)
-if [ -z "$p1$n1$n2$p2" ] && [ -n "$asked" ] && [ -z "$fixes" ] && [ -z "$after_note" ] && [ -z "$after_note2" ] && [ -n "$next_turn" ]; then
+n3=$(prompt '<agent-message from=\\"x\\">\n[Subagent hand-back] done'); echo t3b >> "$T/f.py"; after_note3=$(run)
+sleep 1; p2=$(prompt 'now another change'); echo t4 >> "$T/notes.md"; next_turn=$(run)
+if [ -z "$p1$n1$n2$n3$p2" ] && [ -n "$asked" ] && [ -z "$fixes" ] && [ -z "$after_note" ] && [ -z "$after_note2" ] && [ -z "$after_note3" ] && [ -n "$next_turn" ]; then
   ok "one review per user turn; a notification is not a new turn"
 else
   bad "review asked twice in one turn, or a new turn not asked"
 fi
 # ...and the state those quiet stops recorded is the baseline for the next turn:
-# one line since then is a small change, not everything since the review.
-printf '%s' "$next_turn" | grep -q 'only 1 lines of non-test code in 1 file' \
+# a doc edit on top of it is a docs-only change, not a re-check of the code the
+# quiet stops already saw.
+printf '%s' "$next_turn" | grep -q 'documentation only' \
   && ok "the review's own fixes become the reviewed state" || bad "quiet stops did not record the state"
 
 # 15. The fingerprint never touches the repository's real index.
@@ -236,14 +211,39 @@ T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
 printf '{"hook_event_name":"Stop","session_id":"A","cwd":"%s"}' "$T" | bash "$H" >/dev/null
 out=$(printf '{"hook_event_name":"Stop","session_id":"B","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
-printf '%s' "$out" | grep -q '/code-review' && ok "a new session asks again" || bad "session keying"
+printf '%s' "$out" | grep -q 'QUICK CHECK' && ok "a new session asks again" || bad "session keying"
 
 # 17. REGRESSION: the same repo seen from a subfolder is the same state. Keyed by
 #     cwd, a session moving between folders was asked again for an unchanged repo.
 T=$(mktemp -d); git -C "$T" init -q; mkdir -p "$T/sub"; echo x > "$T/sub/f.py"
 printf '{"hook_event_name":"Stop","session_id":"C","cwd":"%s"}' "$T" | bash "$H" >/dev/null
 out=$(printf '{"hook_event_name":"Stop","session_id":"C","cwd":"%s/sub"}' "$T" | bash "$H")
-rm -rf "$T"
 [ -z "$out" ] && ok "a subfolder of the same repo is the same state" || bad "keyed by cwd, not the repo"
+# 17b. ...and from the subfolder, an edit OUTSIDE it still counts as a change.
+echo y > "$T/root.py"
+out=$(printf '{"hook_event_name":"Stop","session_id":"C","cwd":"%s/sub"}' "$T" | bash "$H")
+rm -rf "$T"
+printf '%s' "$out" | grep -q '"decision":"block"' && ok "an edit outside the session's subfolder is seen" || bad "fingerprint limited to cwd"
+
+# 18. REGRESSION: when git add fails (an unreadable file), the hook keeps asking
+#     instead of storing a fingerprint that never changes and going quiet for good.
+T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"; echo s > "$T/locked.txt"; chmod 000 "$T/locked.txt"
+printf '{"hook_event_name":"Stop","session_id":"L","cwd":"%s"}' "$T" | bash "$H" >/dev/null
+echo y >> "$T/f.py"
+out=$(printf '{"hook_event_name":"Stop","session_id":"L","cwd":"%s"}' "$T" | bash "$H")
+chmod 600 "$T/locked.txt"; rm -rf "$T"
+printf '%s' "$out" | grep -q '"decision":"block"' && ok "a failing git add does not silence the hook" || bad "quiet forever after git add failed"
+
+# The turn log keeps the start of each prompt that began a turn, the last 50.
+for i in $(seq 1 55); do
+  printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"prompt number %s with \\"quotes\\" and a long tail that goes past eighty characters for sure"}' "$i" | bash "$H"
+done
+printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"<task-notification> done"}' | bash "$H"
+printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"<agent-message from=\\"x\\">\\n[Subagent hand-back] done"}' | bash "$H"
+TLOG="$AUTO_REVIEW_STATE_DIR/TL.turn-log"
+if [ "$(wc -l < "$TLOG")" -eq 50 ] && tail -1 "$TLOG" | grep -q 'prompt number 55 with' && ! grep -q 'task-notification\|agent-message' "$TLOG" \
+   && [ "$(tail -1 "$TLOG" | cut -d' ' -f2- | wc -c)" -le 90 ]; then
+  ok "the turn log keeps the first 80 characters of the last 50 turn-starting prompts"
+else bad "turn log: $(wc -l < "$TLOG") lines, last: $(tail -1 "$TLOG")"; fi
 
 exit $fail
