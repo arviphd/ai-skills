@@ -193,16 +193,23 @@ if [ -z "$TOOLS" ]; then bad "review-tools.sh not found: approval tests skipped"
   g update-ref refs/remotes/origin/base "$BASE" # the base is on a remote
   fired() { printf 't1 %s\n' "$1" > "$AUTO_REVIEW_STATE_DIR/V.gate-push"; } # the push gate fired at <HEAD>
   gcommit() { call V 'git commit -am x' "$R" >/dev/null; call V 'git commit -am x' "$R" >/dev/null; g commit -qam "$1"; }
-  record() { fired "$1"; printf 'turn=t1\nhead=%s\nbase=%s\nlist=%s\nout=%s\n' "$1" "${4:-$BASE}" "$2" "$3" > "$REC"; }
+  RTOP=$(git -C "$R" rev-parse --show-toplevel)
+  record() { fired "$1"; printf 'turn=t1\nrepo=%s\nhead=%s\nbase=%s\nlist=%s\nout=%s\n' "$RTOP" "$1" "${4:-$BASE}" "$2" "$3" > "$REC"; }
   turn V t1; record "$AH" "$LIST" "$OUT"
   p1=$(call V 'git push origin main' "$R")
   echo 4 > "$R/a.txt"; gcommit simplify; p2=$(call V 'git push origin main' "$R")
   [ -z "$p1" ] && [ -z "$p2" ] && ok "a valid Gemini approval lets the push through, also after later commits" || bad "valid approval refused: $p1 $p2"
   turn V t2; q=$(call V 'git push origin main' "$R"); turn V t1
   printf '%s' "$q" | grep -q 'another turn' && ok "an approval from an earlier turn does not cover a later push" || bad "stale approval accepted"
-  q=$(call V "git -C $R push origin main" "$R"); q2=$(call V "cd $R && git push origin main" "$R")
-  printf '%s' "$q" | grep -q 'without cd, -C' && printf '%s' "$q2" | grep -q 'first command' \
-    && ok "a push aimed at another folder is not covered by the approval" || bad "push with -C or cd accepted"
+  # git -C: judged in the repository it names. From another folder, -C to the
+  # approved repository passes; -C to another repository, or cd first, does not.
+  R2=$(mktemp -d); git -C "$R2" init -q; record "$AH" "$LIST" "$OUT"
+  q0=$(call V "git -C $R push origin main" "$T"); q=$(call V "git -C $R2 push origin main" "$R")
+  q2=$(call V "cd $R && git push origin main" "$R"); rm -rf "$R2"
+  q3=$(call V 'git -C $R push origin main' "$R")
+  [ -z "$q0" ] && printf '%s' "$q" | grep -q 'the approval record is for' && printf '%s' "$q2" | grep -q 'first command' \
+    && printf '%s' "$q3" | grep -q 'cannot read the folder' \
+    && ok "git -C is judged in the repository it names; cd first is refused" || bad "git -C / cd: [$q0] [$q] [$q2] [$q3]"
   printf '{"conversation_id":"x","response":"APPROVE %s"}' "$(printf '%064d' 0)" > "$R.bad.json"; record "$AH" "$LIST" "$R.bad.json"
   q=$(call V 'git push origin main' "$R"); printf '%s' "$q" | grep -q 'no APPROVE line' && printf '%s' "$q" | valid_json \
     && ok "an approval of another fingerprint is refused" || bad "wrong fingerprint accepted"
@@ -268,7 +275,7 @@ if [ -z "$TOOLS" ]; then bad "review-tools.sh not found: approval tests skipped"
   [ -z "$q1" ] && [ -z "$q2" ] && ok "grep -C after the push and @ as the refspec pass" || bad "honest push refused: [$q1] [$q2]"
   # Gemini (ai-skills review): a tag hidden behind a deletion, a bare :, env -C.
   turn TG2 t1; q1=$(call TG2 'git push origin tag v-evil :old' "$R"); q2=$(call V 'git push origin :' "$R"); q3=$(call V "env -C $R git push origin $br" "$R"; call V "env -iC $R git push origin $br" "$R")
-  denied "$q1" && printf '%s' "$q2" | grep -q 'bare :' && [ "$(printf '%s' "$q3" | grep -o 'without cd, -C' | wc -l)" -eq 2 ] \
+  denied "$q1" && printf '%s' "$q2" | grep -q 'bare :' && [ "$(printf '%s' "$q3" | grep -o 'without cd, env -C' | wc -l)" -eq 2 ] \
     && ok "a tag beside a deletion, a bare :, and env -C are not let through" || bad "deletion+tag, bare :, env -C: [$q1] [$q2] [$q3]"
   g tag -d v-evil v-ok
   g checkout -q -b feat/checkout; q=$(call V 'git push origin feat/checkout' "$R"); g checkout -q "$br"; g branch -q -D feat/checkout

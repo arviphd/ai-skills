@@ -126,8 +126,9 @@ rather than replacing the file.
 - Claude records Gemini's approval in a small file. The push goes through only
   when that approval checks out:
   - it was made in this turn;
-  - the push runs on its own, as the first command, from the session's
-    repository, and pushes only the current branch (tags must point into it);
+  - the push runs on its own, as the first command, in the repository the
+    approval names (the session folder, or the one `git -C` names), and pushes
+    only the current branch (tags must point into it);
   - the approved commit includes everything committed before the push review
     began, and every later commit passed its own commit review (no merges or
     cherry-picks);
@@ -145,9 +146,9 @@ rather than replacing the file.
 
 The gate reads the command text; it is not a shell parser. It does not see git
 started from a string (`bash -c`, `eval`) or a script, git run by a tool other
-than Bash, or deliberately disguised spellings such as `\git`. Its state is kept per
-session, not per repository, so a push from another folder (`cd`, `-C`) can't
-use an approval; only the override lets it through. The approval
+than Bash, or deliberately disguised spellings such as `\git`. A push run in another
+repository with `git -C <dir>` is judged in that repository (the approval record
+names its repository); one that starts with `cd` is refused for an approval. The approval
 record is a file Claude writes, so the gate guards against mistakes, not
 against a model that sets out to forge it. If a hook times out, Claude Code
 lets the command through.
@@ -156,7 +157,7 @@ lets the command through.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where both scripts keep their per-session state |
+| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where both scripts keep their per-session state, including `<session>.turn-log`, which records the first 80 characters of each prompt that started a turn |
 | `REVIEW_TOOLS` | found under `~/.claude/skills` or `~/.claude/plugins` | Path to `review-with-gemini`'s `scripts/review-tools.sh` |
 
 ### Tests

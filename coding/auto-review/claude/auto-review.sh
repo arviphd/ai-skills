@@ -46,6 +46,12 @@ turn_file="$state_dir/${session:-nosession}.turn"
 if [ "$(field hook_event_name)" = "UserPromptSubmit" ]; then
   if ! printf '%s' "$input" | grep -Eq '"prompt"[[:space:]]*:[[:space:]]*"([[:space:]]|\\n)*(<task-notification|<system-reminder|\[SYSTEM NOTIFICATION|Another Claude session)'; then
     t="$(date +%s)-$RANDOM"; save "$turn_file" "$t"
+    # Log how each new turn began (its first 80 characters; the last 50 turns),
+    # so a notification format the filter above misses can be found and added.
+    { printf '%s %s\n' "$t" "$(printf '%s' "$input" | grep -Eo '"prompt"[[:space:]]*:[[:space:]]*"([^"\\]|\\.){0,80}' | head -1 | sed -E 's/^"prompt"[[:space:]]*:[[:space:]]*"//')" \
+      >> "$state_dir/${session:-nosession}.turn-log"
+      tail -n 50 "$state_dir/${session:-nosession}.turn-log" > "$state_dir/${session:-nosession}.turn-log.tmp" \
+        && mv "$state_dir/${session:-nosession}.turn-log.tmp" "$state_dir/${session:-nosession}.turn-log"; } 2>/dev/null
     # Only the user can lift the push gate's Gemini check, by starting a prompt
     # with these words; it holds for that turn (review-gate.sh reads it).
     printf '%s' "$input" | grep -Eqi '"prompt"[[:space:]]*:[[:space:]]*"([[:space:]]|\\n)*override push gate' && save "$state_dir/${session:-nosession}.gate-override" "$t"

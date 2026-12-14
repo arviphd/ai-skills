@@ -233,4 +233,15 @@ out=$(printf '{"hook_event_name":"Stop","session_id":"L","cwd":"%s"}' "$T" | bas
 chmod 600 "$T/locked.txt"; rm -rf "$T"
 printf '%s' "$out" | grep -q '"decision":"block"' && ok "a failing git add does not silence the hook" || bad "quiet forever after git add failed"
 
+# The turn log keeps the start of each prompt that began a turn, the last 50.
+for i in $(seq 1 55); do
+  printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"prompt number %s with \\"quotes\\" and a long tail that goes past eighty characters for sure"}' "$i" | bash "$H"
+done
+printf '{"hook_event_name":"UserPromptSubmit","session_id":"TL","prompt":"<task-notification> done"}' | bash "$H"
+TLOG="$AUTO_REVIEW_STATE_DIR/TL.turn-log"
+if [ "$(wc -l < "$TLOG")" -eq 50 ] && tail -1 "$TLOG" | grep -q 'prompt number 55 with' && ! grep -q 'task-notification' "$TLOG" \
+   && [ "$(tail -1 "$TLOG" | cut -d' ' -f2- | wc -c)" -le 90 ]; then
+  ok "the turn log keeps the first 80 characters of the last 50 turn-starting prompts"
+else bad "turn log: $(wc -l < "$TLOG") lines, last: $(tail -1 "$TLOG")"; fi
+
 exit $fail

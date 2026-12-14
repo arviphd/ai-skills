@@ -18,11 +18,10 @@
 # approved, the gate rebuilds those files from that commit and recomputes the
 # review-with-gemini fingerprint, and the Gemini output must hold APPROVE with
 # that fingerprint. Commits after the approved one (simplify and test fixes) are
-# allowed; each went through the commit gate. The record names its turn and
-# counts only in that turn, and only for a push run from the session's own
-# repository. If Gemini cannot approve, only the user can let the push through,
-# by starting a prompt with override push gate (auto-review.sh records it for
-# that turn). The turn id comes from auto-review.sh, which stamps it on
+# allowed; each went through the commit gate. The record names its turn and its
+# repository, and counts only in that turn, for a push run in that repository.
+# If Gemini cannot approve, only the user can let the push through, by starting
+# a prompt with override push gate (auto-review.sh records it for that turn). The turn id comes from auto-review.sh, which stamps it on
 # UserPromptSubmit into the same state directory.
 #
 # Matching is a heuristic over the command text, not a shell parser. Known gaps:
@@ -33,11 +32,14 @@
 # or file text written through a heredoc is not. Also missed: a comment line
 # ending in a backslash before git, and text that looks like a heredoc opener
 # but is not one (a quoted <<EOF, or $((1<<n))) when a later line closes it.
-# Only the Bash tool is gated: git run through another tool is not seen. State
-# is kept per session, not per repository, and HEAD is read in the session's
-# folder: a commit cleared in one repository clears the turn in another. An
-# --amend of the commit the push gate fired at is refused for the rest of the
-# turn (the approval must include that commit).
+# Only the Bash tool is gated: git run through another tool is not seen. HEAD
+# and the approval are judged in the repository git runs in: the session folder,
+# or the one a single git -C names, written out (cd first is refused for an
+# approval). The turn's state is kept per session: a commit cleared in one
+# repository clears the turn in another, and once the push gate has fired for
+# one repository, a second repository's push waits for the next turn. An --amend
+# of the commit the push gate fired at is refused for the rest of the turn (the
+# approval must include that commit).
 #
 # No jq dependency: stdin is parsed with grep and awk, and JSON emitted with printf.
 
@@ -108,16 +110,32 @@ git_head() { printf '%s' "${GIT_PRE}${GIT_OPTS}[[:space:]]+$1"; } # up to the su
 # holds more matches than the pieces do (a separator inside a quoted value cut
 # one apart), it counts. A quoted value spanning lines is caught by also
 # matching the command with its lines joined.
+# git_dir <segment> <head>: the folder git runs in: the session folder, or the
+# one a single -C names. Empty when it cannot be read (two -C, a $, a backtick
+# or a backslash).
+git_dir() {
+  local pre v n
+  pre=$(printf '%s' "$1" | grep -Eo "$2" | head -1)
+  n=$(printf '%s' "$pre" | grep -Eo '[[:space:]]-C' | wc -l)
+  [ "$n" -eq 0 ] && { printf '%s' "$cwd"; return; }
+  [ "$n" -eq 1 ] || return
+  v=$(printf '%s' "$pre" | sed -nE "s#.*[[:space:]]-C[[:space:]]*(\"([^\"]*)\"|'([^']*)'|([^[:space:]\"']+)).*#\2\3\4#p")
+  case $v in ''|*'$'*|*'`'*|*'\'*) return ;; '~'|'~/'*) v="$HOME${v#\~}" ;; esac
+  case $v in /*) ;; *) v="$cwd/$v" ;; esac
+  printf '%s' "$v"
+}
 # tags_known <tag>... | --tags: do the remotes already hold every tagged commit?
+# (judged in $dir, the folder git runs in)
 tags_known() {
-  local t r tt; tt=$(git -C "$(field cwd)" rev-parse --show-toplevel 2>/dev/null); [ -n "$tt" ] || return 1
+  local t r tt; [ -n "$dir" ] || return 1
+  tt=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null); [ -n "$tt" ] || return 1
   if [ "$1" = --tags ]; then r=$(git -C "$tt" rev-list -n1 --tags --not --remotes 2>/dev/null) && [ -z "$r" ]; return; fi
   for t in "$@"; do
     r=$(git -C "$tt" rev-list -n1 "refs/tags/$t" --not --remotes 2>/dev/null) && [ -z "$r" ] || return 1
   done
 }
 real_sub() {
-  local head re seg args words raw refs tags saw=0 nb=0 n1 n2
+  local head re seg args words raw refs tags dir saw=0 nb=0 n1 n2
   head=$(git_head "$1"); re="$head([^[:alnum:]_-]|\$)"
   n1=$(printf '%s\n' "$cmd" | grep -Eo "$re" | wc -l)
   n2=$(printf '%s' "$cmd" | tr '\n' ' ' | grep -Eo "$re" | wc -l)
@@ -128,6 +146,7 @@ real_sub() {
     case $seg in *git*) ;; *) continue ;; esac
     printf '%s' "$seg" | grep -Eq "$re" || continue
     saw=$((saw + 1))
+    dir=$(git_dir "$seg" "$head")
     # an escaped quote (\") is not a delimiter: blank it before dropping quoted
     # runs; a quote left open (its run was cut at a separator) ends the words,
     # and so does a # comment
@@ -155,20 +174,21 @@ real_sub() {
         fi
       fi
     fi
-    sub_words=$words; sub_count=$n1; sub_read=1; sub_first=$((nb == 1))
+    sub_words=$words; sub_count=$n1; sub_read=1; sub_first=$((nb == 1)); sub_dir=$dir
     return 0
   done <<EOF
 $(printf '%s\n' "$cmd" | tr ';&|(){}`' '\n')
 EOF
-  sub_words=""; sub_count=$n1; sub_read=0; sub_first=0
+  sub_words=""; sub_count=$n1; sub_read=0; sub_first=0; sub_dir=""
   [ $saw -lt "$n1" ]
 }
+cwd=$(field cwd)
 is_commit=0; is_push=0
-real_sub commit && is_commit=1
-real_sub push && is_push=1
+real_sub commit && { is_commit=1; gdir=$sub_dir; }
+real_sub push && { is_push=1; gdir=$sub_dir; }
 [ $is_commit -eq 0 ] && [ $is_push -eq 0 ] && exit 0
 
-cwd=$(field cwd); session=$(field session_id)
+session=$(field session_id)
 state_dir="${AUTO_REVIEW_STATE_DIR:-${TMPDIR:-/tmp}/claude-auto-review}"
 turn_file="$state_dir/${session:-nosession}.turn"
 # Without a turn id (the UserPromptSubmit hook did not run, or TMPDIR was
@@ -186,7 +206,7 @@ deny() { # the reason goes into the JSON as is: one line, with no " or \
   exit 0
 }
 
-top=""; [ -n "$cwd" ] && top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
+top=""; [ -n "$gdir" ] && top=$(git -C "$gdir" rev-parse --show-toplevel 2>/dev/null)
 head_now=""; [ -n "$top" ] && head_now=$(git -C "$top" rev-parse -q --verify HEAD 2>/dev/null)
 : "${head_now:=none}"
 
@@ -222,9 +242,10 @@ rec="$state_dir/${session:-nosession}.gemini-approval"
 approval_ok() {
   local val ahead base list out up mb missing tools tmp fp
   [ -f "$rec" ] || { why="there is no approval record at $rec"; return 1; }
-  # The approval is judged on the session folder's repository, so the push must run there.
-  if [ -z "$top" ] || printf '%s' "$cmd" | grep -Eq 'git[^;&|]*[[:space:]]-C|env[^;&|]*[[:space:]](-[[:alnum:]]*C|--chdir)|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|GIT_COMMON_DIR='; then
-    why="the push must run from the session folder's own repository, without cd, -C, env -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or GIT_COMMON_DIR"; return 1
+  # The approval is judged in the repository the push runs in, so that must be
+  # readable: the session folder or a single git -C, nothing that moves it.
+  if [ -z "$top" ] || printf '%s' "$cmd" | grep -Eq 'env[^;&|]*[[:space:]](-[[:alnum:]]*C|--chdir)|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|GIT_COMMON_DIR='; then
+    why="the push must run in a repository the gate can read: the session folder or a single git -C, without cd, env -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or GIT_COMMON_DIR"; return 1
   fi
   # The check sees the repository before the command runs, so nothing may run
   # before the push (a cd, a commit, a checkout, a script that commits or tags).
@@ -267,6 +288,7 @@ approval_ok() {
   # An approval counts only in the turn whose push review produced it: a later
   # turn's push carries commits no review has seen.
   [ "$(val turn)" = "$turn" ] || { why="the approval record belongs to another turn (this turn is $turn)"; return 1; }
+  [ "$(val repo)" = "$top" ] || { why="the approval record is for $(val repo), but this push runs in $top"; return 1; }
   ahead=$(val head); base=$(val base); list=$(val list); out=$(val out)
   [ -f "$list" ] && [ -f "$out" ] || { why="the list or out file named in $rec does not exist"; return 1; }
   git -C "$top" merge-base --is-ancestor "$ahead" "$head_now" 2>/dev/null \
@@ -317,6 +339,8 @@ approval_ok() {
 }
 
 passed override && exit 0
+# The gate must know which repository is being pushed before it can start a review.
+[ -n "$gdir" ] || deny "Push review gate: the gate cannot read the folder this push runs in (git -C with a variable, \$(...), a backslash, or two -C). Run it again with the folder written out, for example git -C /path/to/repo push ..."
 approval_ok && exit 0
 
 if ! passed push; then
@@ -336,6 +360,6 @@ if ! passed push; then
   [ -z "$agy_bin" ] && [ -x "$HOME/.gemini/bin/agy" ] && agy_bin="$HOME/.gemini/bin/agy"
   if [ -n "$agy_bin" ]; then agy_note="$agy_bin"; else agy_bin=agy; agy_note="no path found (it normally lives in ~/.gemini/bin/agy)"; fi
   found=""; [ -f "$rec" ] && found=" (The approval on record does not cover it: $why.)"
-  deny "Push review gate:$found before this push, review the commits being pushed (from the upstream branch, or the default branch if there is none, to HEAD). First run the review-with-gemini skill over that range in Static mode, with the range start as its base: validate each finding against the code, fix the confirmed ones, run the tests after each fix, and continue until Gemini approves the current fingerprint or 3 Gemini rounds have run. Gemini runs through the agy CLI at $agy_note; check it with $agy_bin models before the first round. Commit exactly what Gemini approved, then write the approval record to $rec as five lines: turn=$turn, head=<full sha of the commit holding the approved files>, base=<full base sha, the same string the fingerprint was computed with>, list=<absolute path of the path list used for the fingerprint: commit or remove untracked files first, so the list is the files changed between base and head>, out=<absolute path of the agy JSON output holding the APPROVE line>. Then run the simplify skill over the same range, apply its fixes, run the relevant tests, and commit. From now on in this turn each commit goes through the commit review gate on its own. Then run the same push command again: this gate checks the approval and lets the push through. If agy fails, or Gemini has not approved after 3 rounds, stop and tell the user which findings are still disputed: only the user can let this push through, by starting their next message with override push gate. Report the findings and fixes in your answer."
+  deny "Push review gate:$found before this push, review the commits being pushed (from the upstream branch, or the default branch if there is none, to HEAD). First run the review-with-gemini skill over that range in Static mode, with the range start as its base: validate each finding against the code, fix the confirmed ones, run the tests after each fix, and continue until Gemini approves the current fingerprint or 3 Gemini rounds have run. Gemini runs through the agy CLI at $agy_note; check it with $agy_bin models before the first round. Commit exactly what Gemini approved, then write the approval record to $rec as six lines: turn=$turn, repo=$top, head=<full sha of the commit holding the approved files>, base=<full base sha, the same string the fingerprint was computed with>, list=<absolute path of the path list used for the fingerprint: commit or remove untracked files first, so the list is the files changed between base and head>, out=<absolute path of the agy JSON output holding the APPROVE line>. Then run the simplify skill over the same range, apply its fixes, run the relevant tests, and commit. From now on in this turn each commit goes through the commit review gate on its own. Then run the same push command again: this gate checks the approval and lets the push through. If agy fails, or Gemini has not approved after 3 rounds, stop and tell the user which findings are still disputed: only the user can let this push through, by starting their next message with override push gate. Report the findings and fixes in your answer."
 fi
 deny "Push review gate: no valid Gemini approval covers this push: $why. Finish the Gemini review and write the approval record as the first denial of this turn described. If Gemini cannot approve, stop and tell the user: only the user can let this push through, by starting their next message with override push gate."
