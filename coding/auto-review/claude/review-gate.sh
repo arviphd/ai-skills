@@ -145,17 +145,17 @@ real_sub() {
       refs=$(printf '%s\n' "$raw" | awk 'p { p = 0; next } $0 == "tag" { p = 1; next } /^\+?refs\/tags\/[^:]*(:refs\/tags\/[^:]*)?$/ { next } NF')
       tags=$(printf '%s\n' "$raw" | awk 'p { print; p = 0; next } $0 == "tag" { p = 1; next }
              /^\+?refs\/tags\/[^:]*(:refs\/tags\/[^:]*)?$/ { t = $0; sub(/^\+?refs\/tags\//, "", t); sub(/:.*/, "", t); print t }')
-      if [ -z "$refs" ]; then
+      # only tags (named or --tags), or only branch deletions plus tags: free
+      # when every tag pushed is already on a remote. A bare : is a push, not a
+      # deletion; a push with no refspecs and no tags is gated.
+      if [ -z "$refs" ] || ! printf '%s\n' "$refs" | grep -qv '^:.'; then
         if printf '%s\n' "$words" | grep -qx -- '--tags'; then tags_known --tags && continue
-        elif [ -n "$tags" ] && tags_known $tags; then continue; fi
-      elif ! printf '%s\n' "$refs" | grep -qv '^:.'; then
-        # every refspec deletes a branch (a bare : pushes, so it counts), and
-        # any tags pushed with them are already on a remote
-        if printf '%s\n' "$words" | grep -qx -- '--tags'; then tags_known --tags && continue
-        elif [ -z "$tags" ] || tags_known $tags; then continue; fi
+        elif [ -n "$tags" ]; then tags_known $tags && continue
+        elif [ -n "$refs" ]; then continue
+        fi
       fi
     fi
-    sub_words=$words; sub_count=$n1; sub_read=1; sub_first=0; [ $nb -eq 1 ] && sub_first=1
+    sub_words=$words; sub_count=$n1; sub_read=1; sub_first=$((nb == 1))
     return 0
   done <<EOF
 $(printf '%s\n' "$cmd" | tr ';&|(){}`' '\n')
@@ -243,6 +243,8 @@ approval_ok() {
     [ -n "$tc" ] && git -C "$top" merge-base --is-ancestor "$tc" "$head_now" 2>/dev/null && return 0
     why="tag $1 points at a commit outside the reviewed branch"; return 1
   }
+  # --tags: one rev-list finds any tag pointing at a commit that is neither on
+  # a remote nor in HEAD's history (tag_ok per tag would cost a git call each)
   if printf '%s\n' "$sub_words" | grep -qx -- '--tags' \
      && [ -n "$(git -C "$top" rev-list -n1 --tags --not --remotes "$head_now" 2>/dev/null)" ]; then
     why="--tags would push a tag that points outside the reviewed branch"; return 1
