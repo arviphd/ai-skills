@@ -25,6 +25,7 @@ Use $simplify on clean_sales.py and its tests. The output CSV must stay
 exactly the same.
 ```
 
-Without a target, it works on the code changed in the current task. The
+Without a target, it works on the code changed in the current task. The Codex
 [auto-review hook](../auto-review/) can run it automatically after every
-coding turn.
+coding turn. (The Claude Code hooks use Claude Code's bundled `/simplify`
+instead, before each push.)

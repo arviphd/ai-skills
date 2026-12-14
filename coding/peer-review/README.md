@@ -77,6 +77,8 @@ handoff file.
   sandbox with your go-ahead. You still sign in with your own Google account
   through the link or code it shows you; Claude never asks for a password or
   token.
+- The Claude Code [auto-review hooks](../auto-review/) run this skill before
+  every push, and a push goes through only once Gemini has approved it.
 - Runs in Claude Code only (on your computer or in a cloud session), not in
   the Claude app, because it has to run `agy`, so it isn't in the Claude app
   release. The content under
