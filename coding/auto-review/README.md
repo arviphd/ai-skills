@@ -77,7 +77,10 @@ The push review uses the `review-with-gemini` skill, which is part of this
 repository: it's the Claude Code version of [peer review](../peer-review/), in
 `coding/peer-review/claude/`. Install it as
 `~/.claude/skills/review-with-gemini/` and set up `agy` as described on that
-page.
+page. It is required for pushing: without the skill or a working `agy`, Gemini
+can't approve, so every push stops until you start a message with
+**override push gate**. If you don't want a Gemini review, leave out the
+`PreToolUse` entry below; that also removes the commit review.
 
 ```sh
 mkdir -p "$HOME/.claude/hooks"

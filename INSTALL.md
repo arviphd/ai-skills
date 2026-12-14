@@ -38,7 +38,7 @@ macOS or Linux:
 git clone https://github.com/arviphd/ai-skills.git
 cd ai-skills
 for d in */*/claude; do
-  [ -f "$d/SKILL.md" ] || continue          # skip the auto-review hook
+  [ -f "$d/SKILL.md" ] || continue          # skip the auto-review hooks
   # install under the skill's own name (from SKILL.md), which can differ from the repo folder
   name=$(sed -n 's/^name:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$d/SKILL.md" | head -1)
   mkdir -p "$HOME/.claude/skills/$name"
@@ -77,7 +77,7 @@ macOS or Linux:
 git clone https://github.com/arviphd/ai-skills.git
 cd ai-skills
 for d in */*/codex; do
-  [ -f "$d/SKILL.md" ] || continue          # skip the auto-review hook
+  [ -f "$d/SKILL.md" ] || continue          # skip the auto-review hooks
   name=$(basename "$(dirname "$d")")
   mkdir -p "$HOME/.agents/skills/$name"
   cp -R "$d/." "$HOME/.agents/skills/$name/"
@@ -101,8 +101,9 @@ Get-ChildItem -Path *\*\codex -Directory |
 Codex picks up new skills automatically; restart it if one doesn't appear.
 For a project-only install, copy into `<project>/.agents/skills/<skill-name>/`.
 
-The [auto-review hook](coding/auto-review/) (Codex and Claude Code versions)
-is installed separately; its page has the steps.
+The [auto-review hooks](coding/auto-review/) (Codex and Claude Code versions)
+are installed separately; their page has the steps. The Claude Code hooks need
+the `review-with-gemini` skill, which the Claude Code loop above installs.
 
 ## Updating
 
