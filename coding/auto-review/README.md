@@ -1,15 +1,16 @@
-# Auto-review hook
+# Auto-review hooks
 
-**Get a review automatically after every coding turn.**
+**Get your code reviewed automatically, without asking each time.**
 
-A small script that runs when the agent finishes a turn. If the agent changed
-code, it asks for one review pass (correctness first, then
-[simplify](../simplify/)) before the agent hands back to you. If only
-documentation changed, it asks for a quick re-read instead, or nothing at all.
+Small scripts that make the agent review its own work before handing it back.
 
 Available for:
-- **Codex** ([`codex/`](codex/)): a Codex lifecycle hook (Python)
-- **Claude Code** ([`claude/`](claude/)): a Claude Code `Stop` hook (bash)
+- **Codex** ([`codex/`](codex/)): a Codex lifecycle hook (Python). When a turn
+  changed code, it asks for one review pass (correctness first, then
+  [simplify](../simplify/)) before the agent hands back to you.
+- **Claude Code** ([`claude/`](claude/)): bash hooks that review at three
+  points: a quick self-check when Claude stops, a code review before each
+  commit, and a Gemini review before each push.
 
 These are hooks, not skills, so they're installed differently (see below).
 
@@ -61,81 +62,109 @@ Optional environment variables:
 
 ## Claude Code version
 
+The Claude Code version splits the work by cost: a quick self-check when
+Claude stops, a code review before each commit, and a Gemini review before
+each push.
+
 ### Install
 
 Requirements: bash, Git and `shasum` (all standard on macOS and most Linux
-systems). The review pass uses Claude Code's bundled
+systems); no `jq` needed. The reviews use Claude Code's bundled
 [`/code-review`](https://code.claude.com/docs/en/code-review-local) and
 [`/simplify`](https://code.claude.com/docs/en/commands) skills, which come
 with Claude Code; see [bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
-The full review then asks for a Gemini pass with the `review-with-gemini`
-skill, which is part of this repository: it's the Claude Code version of
-[peer review](../peer-review/), in `coding/peer-review/claude/`. Install it as
+The push review uses the `review-with-gemini` skill, which is part of this
+repository: it's the Claude Code version of [peer review](../peer-review/), in
+`coding/peer-review/claude/`. Install it as
 `~/.claude/skills/review-with-gemini/` and set up `agy` as described on that
-page. The Gemini pass is optional: without the skill, or if `agy` is missing
-or signed out, Claude says so and finishes without it.
+page.
 
 ```sh
 mkdir -p "$HOME/.claude/hooks"
-cp coding/auto-review/claude/auto-review.sh "$HOME/.claude/hooks/auto-review.sh"
+cp coding/auto-review/claude/auto-review.sh coding/auto-review/claude/review-gate.sh "$HOME/.claude/hooks/"
 ```
 
-Then register the same script for two events in `~/.claude/settings.json`:
-`Stop` (which asks for the review) and `UserPromptSubmit` (which marks the
-start of each of your turns, so the hook asks only once per turn).
-[`settings.example.json`](claude/settings.example.json) shows both entries,
-with a 60-second timeout and the status line "Sizing the self-review" on
-`Stop`. If your settings file already has a `"hooks"` section, add these
-entries to it rather than replacing the file. Without the `UserPromptSubmit`
-entry the hook still works, but it can ask again while the review's own fixes
-are being made.
+Then register the scripts in `~/.claude/settings.json`:
+[`settings.example.json`](claude/settings.example.json) has all three entries.
+
+- `Stop` runs `auto-review.sh`: the quick self-check.
+- `PreToolUse` on `Bash` runs `review-gate.sh`: the commit and push gates.
+- `UserPromptSubmit` runs `auto-review.sh` too: it marks the start of each of
+  your turns, which both scripts use to tell what was already reviewed.
+
+If your settings file already has a `"hooks"` section, add these entries to it
+rather than replacing the file.
 
 ### How it behaves
 
-- **Sized to the change.** If code changed, it asks for `/code-review` and
-  `/simplify` over the whole uncommitted diff, a check of the docs that
-  describe the changed behaviour, and the project's linters and tests. Then
-  Gemini reviews the same diff in read-only (Static) mode through
-  `review-with-gemini`; Claude checks each finding against the code and fixes
-  the confirmed ones, for up to 3 Gemini rounds or until Gemini approves, and
-  reports anything still disputed. If only
-  documentation changed (`.md`, `.txt`, `.rst`), it asks for a quick re-read
-  with no subagent. Build files that look like text, such as
-  `requirements.txt` or `CMakeLists.txt`, count as code.
-- **Small follow-ups are your call.** Once the session has a reviewed state,
-  the hook measures what changed since then, counting only code lines: test
-  files and docs don't count toward the size, though they still decide which
-  kind of review runs. If that's 20 lines or fewer in total, Claude asks you whether to do a full review or a quick check (re-read
-  the changed lines, update stale docs, run linters and tests, no review
-  skills). Larger changes, and the first review of a session, get the full
-  review without asking. If only docs changed since the last review, it takes
-  the quick docs re-read even when reviewed code is still uncommitted.
-- **One review per turn.** After it asks for a review in one of your turns, it
-  lets the review's own fixes through for the rest of that turn, even if they
-  are large. Background-task and system notifications don't count as new
-  turns.
-- **Quiet when nothing changed.** It fingerprints the repository's files and
-  stays silent when they match what it last asked about, or what the last
-  review left, in the same session. Question-only turns can always finish
-  without a review.
-- **No loops.** When the review pass itself finishes, the hook lets it stop.
-- **Leaves Git alone.** The fingerprint uses a temporary index, so your staged
-  changes are never touched.
+**When Claude stops** (`auto-review.sh`):
+
+- If code changed, Claude re-reads the changed lines and runs the linters and
+  the relevant tests. If only documentation changed (`.md`, `.txt`, `.rst`),
+  it re-reads the diff. No review skills run here.
+- It asks once per turn, stays quiet when the files match what it last asked
+  about, and never touches your staged changes (it fingerprints through a
+  temporary index).
+
+**Before a commit** (`review-gate.sh`):
+
+- The first commit of each of your turns is stopped once. Claude runs
+  `/code-review` at medium effort over what is being committed, fixes the
+  findings, updates docs the change made stale, and runs the linters and
+  tests. Then the same commit goes through, and so do the turn's later
+  commits.
+- Only real commits count: dry runs, `--help`, and the words appearing in a
+  message, a comment or a file written by a heredoc are let through.
+
+**Before a push** (`review-gate.sh`):
+
+- The first push of a turn is stopped. Uncommitted work is committed first
+  (through the commit gate) or set aside. Then Gemini reviews the commits being
+  pushed with `review-with-gemini` in read-only (Static) mode, for up to 3
+  rounds, followed by `/simplify` and the tests. Every commit made during the
+  push review gets its own code review.
+- Claude records Gemini's approval in a small file. The push goes through only
+  when that approval checks out:
+  - it was made in this turn;
+  - the push runs on its own, as the first command, from the session's
+    repository, and pushes only the current branch (tags must point into it);
+  - the approved commit includes everything committed before the push review
+    began, and every later commit passed its own commit review (no merges or
+    cherry-picks);
+  - the reviewed range starts at a commit the remote already holds, and every
+    changed file was in the reviewed list;
+  - the gate rebuilds the reviewed files from the approved commit, recomputes
+    the review fingerprint, and finds Gemini's `APPROVE <fingerprint>` in its
+    actual output.
+- If Gemini can't approve, Claude stops and tells you. Only you can let that
+  push through, by starting your next message with **override push gate**. It
+  counts for that turn only.
+- Pushing tags whose commits the remote already has needs no review.
+
+### Limits
+
+The gate reads the command text; it is not a shell parser. It does not see git
+started from a string (`bash -c`, `eval`) or a script, git run by a tool other
+than Bash, or deliberately disguised spellings such as `\git`. Its state is kept per
+session, not per repository, so a push from another folder (`cd`, `-C`) can't
+use an approval; only the override lets it through. The approval
+record is a file Claude writes, so the gate guards against mistakes, not
+against a model that sets out to forge it. If a hook times out, Claude Code
+lets the command through.
 
 ### Settings
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where the hook keeps its per-session state |
-| `AUTO_REVIEW_SMALL_LINES` | `20` | Changed non-test code lines (added plus removed) since the last review at or below which Claude offers a quick check |
+| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where both scripts keep their per-session state |
+| `REVIEW_TOOLS` | found under `~/.claude/skills` or `~/.claude/plugins` | Path to `review-with-gemini`'s `scripts/review-tools.sh` |
 
 ### Tests
 
 ```sh
 bash coding/auto-review/claude/auto-review.test.sh
+bash coding/auto-review/claude/review-gate.test.sh
 ```
 
-The tests cover each branch, the JSON output, the quiet-when-unchanged logic,
-the small-change choice, one review per turn, and that the real Git index
-isn't modified. They need Python only as a JSON
-checker.
+They need Python only as a JSON checker. The approval tests also need
+`review-with-gemini` installed, so the gate can find `review-tools.sh`.

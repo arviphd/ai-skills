@@ -7,7 +7,19 @@
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/auto-review.sh\"",
             "timeout": 60,
-            "statusMessage": "Sizing the self-review"
+            "statusMessage": "Quick self-check"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/review-gate.sh\"",
+            "timeout": 60
           }
         ]
       }
