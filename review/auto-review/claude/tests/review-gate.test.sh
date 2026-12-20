@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests for review-gate.sh. Run: bash review-gate.test.sh
+# Tests for review-gate.sh. Run from the repo root: bash review/auto-review/claude/tests/review-gate.test.sh
 set -u
-H="$(dirname "$0")/review-gate.sh"
+H="$(dirname "$0")/../review-gate.sh"
 fail=0
 AUTO_REVIEW_STATE_DIR=$(mktemp -d); export AUTO_REVIEW_STATE_DIR
-T=$(mktemp -d); git -C "$T" init -q
+T=$(mktemp -d); git -C "$T" init -q -b main
 trap 'rm -rf "$AUTO_REVIEW_STATE_DIR" "$T"' EXIT
 ok()  { printf 'PASS %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; fail=1; }
@@ -96,7 +96,7 @@ done
 
 # 2h. The turn-file contract: the id that auto-review.sh stamps on UserPromptSubmit
 #     is the one this gate reads (a new prompt re-arms the gate).
-AR="$(dirname "$0")/auto-review.sh"
+AR="$(dirname "$0")/../auto-review.sh"
 stamp() { printf '{"hook_event_name":"UserPromptSubmit","session_id":"%s","prompt":"go"}' "$1" | bash "$AR"; }
 stamp P; p1=$(call P 'git commit -m x'); p2=$(call P 'git commit -m x'); sleep 1; stamp P; p3=$(call P 'git commit -m x')
 denied "$p1" && [ -z "$p2" ] && denied "$p3" && ok "a prompt stamped by auto-review.sh re-arms the gate" || bad "turn-file contract between the scripts"
@@ -163,7 +163,7 @@ else bad "push asked about unrelated changes more than once"; fi
 #    the same HEAD passes, the next commit (a new HEAD) is gated again.
 R=$(mktemp -d); trap 'rm -rf "$AUTO_REVIEW_STATE_DIR" "$T" "$R"' EXIT
 g() { git -C "$R" -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
-g init -q; echo 1 > "$R/a.txt"; g add -A; g commit -qm base; BASE=$(git -C "$R" rev-parse HEAD)
+g init -q -b main; echo 1 > "$R/a.txt"; g add -A; g commit -qm base; BASE=$(git -C "$R" rev-parse HEAD)
 turn L t1
 call L 'git push' "$R" >/dev/null
 k1=$(call L 'git commit -am fix1' "$R"); k2=$(call L 'git commit -am fix1' "$R")
@@ -203,7 +203,7 @@ if [ -z "$TOOLS" ]; then bad "review-tools.sh not found: approval tests skipped"
   printf '%s' "$q" | grep -q 'another turn' && ok "an approval from an earlier turn does not cover a later push" || bad "stale approval accepted"
   # git -C: judged in the repository it names. From another folder, -C to the
   # approved repository passes; -C to another repository, or cd first, does not.
-  R2=$(mktemp -d); git -C "$R2" init -q; record "$AH" "$LIST" "$OUT"
+  R2=$(mktemp -d); git -C "$R2" init -q -b main; record "$AH" "$LIST" "$OUT"
   q0=$(call V "git -C $R push origin main" "$T"); q=$(call V "git -C $R2 push origin main" "$R")
   q2=$(call V "cd $R && git push origin main" "$R"); rm -rf "$R2"
   q3=$(call V 'git -C $R push origin main' "$R")

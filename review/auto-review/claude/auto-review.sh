@@ -147,5 +147,5 @@ fi
 
 # INVARIANT: every reason* value must be a single-line literal with no " or \, so
 # this raw interpolation stays valid JSON (no portable in-shell escaper here).
-# Enforced by auto-review.test.sh, not at runtime.
+# Enforced by tests/auto-review.test.sh, not at runtime.
 printf '{"decision":"block","reason":"%s"}\n' "$reason"

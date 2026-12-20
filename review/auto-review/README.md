@@ -166,8 +166,8 @@ lets the command through.
 ### Tests
 
 ```sh
-bash review/auto-review/claude/auto-review.test.sh
-bash review/auto-review/claude/review-gate.test.sh
+bash review/auto-review/claude/tests/auto-review.test.sh
+bash review/auto-review/claude/tests/review-gate.test.sh
 ```
 
 They need Python only as a JSON checker. The approval tests also need
