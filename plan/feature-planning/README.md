@@ -5,8 +5,8 @@
 Agents like to jump straight into building. This skill makes Codex slow down:
 it first assesses the idea against your existing code, talks through
 the important design choices with you, and only writes a plan when you ask for
-one. It then reviews that plan for correctness and for scope creep, so the plan
-you end up with does what you agreed and nothing more.
+one. When you ask, it then reviews that plan for correctness and for scope
+creep, so the plan you end up with does what you agreed and nothing more.
 
 Available for: **Codex** ([`codex/`](codex/))
 
@@ -32,8 +32,16 @@ Once the important choices are settled:
 Write the plan now and save it as docs/plans/seasonality.md.
 ```
 
-The skill keeps every decision you agreed on, produces one plan file, and runs
-focused review passes on it until it settles.
+Then ask for reviews until the plan settles:
+
+```text
+Review the plan and fix the confirmed issues. Then do a high-value-only
+sanity pass.
+```
+
+The skill keeps every decision you agreed on and keeps a single plan file. A
+plain "review the plan" only reports findings; ask it to fix them when you
+want edits.
 
 ## Next step
 

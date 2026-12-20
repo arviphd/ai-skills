@@ -182,8 +182,11 @@ denied "$j1" && [ -z "$j2" ] && ok "before the push gate, one commit review clea
 # 7b. The Gemini approval: a valid record lets the push through, also after later
 #     (simplify) commits; a wrong fingerprint, an unrelated commit, a file missing
 #     from the list, or a base after the upstream branch does not.
-TOOLS=$HOME/.claude/skills/review-with-gemini/scripts/review-tools.sh
-[ -f "$TOOLS" ] || TOOLS=$(find "$HOME/.claude/plugins" -path '*review-with-gemini/scripts/review-tools.sh' -not -path '*/.trash/*' 2>/dev/null | head -1)
+# Use REVIEW_TOOLS if set, else this repo's own copy of review-with-gemini's
+# script, and export it so the gate under test uses the same one.
+TOOLS=${REVIEW_TOOLS:-$(cd "$(dirname "$0")/../../../peer-review/claude/scripts" 2>/dev/null && pwd)/review-tools.sh}
+[ -f "$TOOLS" ] || TOOLS=""
+export REVIEW_TOOLS="$TOOLS"
 if [ -z "$TOOLS" ]; then bad "review-tools.sh not found: approval tests skipped"; else
   echo 3 > "$R/a.txt"; echo b > "$R/b.txt"; g add -A; g commit -qm reviewed; AH=$(git -C "$R" rev-parse HEAD)
   LIST="$R.list"; printf 'a.txt\nb.txt\n' > "$LIST"

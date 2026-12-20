@@ -26,6 +26,12 @@ Available for: **Claude** ([`claude/`](claude/)). The skill's internal name is
 
 Skip it for small, one-off changes.
 
+## Requirements
+
+- An executor agent with access to your repository, usually Claude Code. You
+  copy each phase prompt to it and paste its phase report back to Claude.
+- Git: the build runs on a feature branch, with one commit per finished phase.
+
 ## How to use it
 
 Start from a reviewed spec (see

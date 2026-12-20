@@ -9,7 +9,7 @@ This calls TypeSafe's Jev API at `api.typesafe.ai`, using the user's API key bel
 
 API key: `<YOUR_TYPESAFE_API_KEY>`
 
-If the line above still shows the placeholder `<YOUR_TYPESAFE_API_KEY>`, do not run the check: tell the user to put their TypeSafe API key into this skill's SKILL.md (replacing the placeholder) and re-upload it, then send the answer unchecked.
+If the line above still shows the placeholder `<YOUR_TYPESAFE_API_KEY>`, do not run the check: tell the user to put their TypeSafe API key into this skill's SKILL.md (replacing the placeholder), then re-upload the skill (Claude app) or save the installed file (Claude Code), and send the answer unchecked.
 
 ## 1. Prepare
 
@@ -98,7 +98,7 @@ Send the final answer with a short Jev note for a busy human, who only needs to 
 
 If the script fails, say so with its error message and send the answer unchecked. Two failures have a known cause:
 - A proxy or connection error (for example `403`, `Tunnel connection failed`, `connection refused`): `api.typesafe.ai` isn't allowed yet. Tell the user to add it under Settings > Capabilities on claude.ai, then start a new chat.
-- `HTTP 401` from TypeSafe: the API key in this skill is wrong or expired. Tell the user to update it in this skill's SKILL.md and re-upload it.
+- `HTTP 401` from TypeSafe: the API key in this skill is wrong or expired. Tell the user to update it in this skill's SKILL.md, then re-upload the skill (Claude app) or save the installed file (Claude Code).
 
 ## The script
 

@@ -27,8 +27,8 @@ what.
 
 ## What's here
 
-The skills follow the same three stages as the diagram, and the folders are
-named after them.
+The folders group the steps in the diagram into three stages: plan
+(including reviewing the plan), build, and review.
 
 **Plan** ([`plan/`](plan/)): settle what to build, and check it, before any code
 is written.
