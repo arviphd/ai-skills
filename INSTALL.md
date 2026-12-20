@@ -24,7 +24,7 @@ skill name):
 
 ```sh
 mkdir -p /tmp/skill-zips
-cp -R coding/algo-tech-implementation/claude /tmp/skill-zips/algo-tech-implementation
+cp -R build/algo-tech-implementation/claude /tmp/skill-zips/algo-tech-implementation
 (cd /tmp/skill-zips && zip -r algo-tech-implementation.zip algo-tech-implementation)
 ```
 
@@ -101,7 +101,7 @@ Get-ChildItem -Path *\*\codex -Directory |
 Codex picks up new skills automatically; restart it if one doesn't appear.
 For a project-only install, copy into `<project>/.agents/skills/<skill-name>/`.
 
-The [auto-review hooks](coding/auto-review/) (Codex and Claude Code versions)
+The [auto-review hooks](review/auto-review/) (Codex and Claude Code versions)
 are installed separately; their page has the steps. The Claude Code hooks need
 the `review-with-gemini` skill, which the Claude Code loop above installs.
 

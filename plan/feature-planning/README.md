@@ -37,5 +37,5 @@ focused review passes on it until it settles.
 
 ## Next step
 
-Build the plan with [staged implementation](../staged-agent-implementation/),
-or have it challenged first with [peer review](../peer-review/).
+Build the plan with [staged implementation](../../build/staged-agent-implementation/),
+or have it challenged first with [peer review](../../review/peer-review/).

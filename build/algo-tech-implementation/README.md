@@ -29,7 +29,7 @@ Skip it for small, one-off changes.
 ## How to use it
 
 Start from a reviewed spec (see
-[spec and formulation review](../algo-tech-document-review/)), then:
+[spec and formulation review](../../plan/algo-tech-document-review/)), then:
 
 ```text
 Let's build docs/allocation_plan.md in phases. Propose the phase breakdown

@@ -43,4 +43,4 @@ expect a short back-and-forth before the final version.
 ## Next step
 
 Once the document is signed off, build it with the
-[phased build](../algo-tech-implementation/) skill.
+[phased build](../../build/algo-tech-implementation/) skill.

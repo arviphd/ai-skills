@@ -33,5 +33,5 @@ Proceed with Stage 2.
 ```
 
 The plan should already be agreed, for example with
-[feature planning](../feature-planning/). This skill builds the plan; it
+[feature planning](../../plan/feature-planning/). This skill builds the plan; it
 doesn't redesign it.
