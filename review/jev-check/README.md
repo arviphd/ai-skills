@@ -61,7 +61,10 @@ you can turn it off for a session by saying "no Jev check".
 3. **Let Claude reach the API.** In the Claude app, add `api.typesafe.ai` to
    the allowed domains under **Settings → Capabilities**, then start a new
    chat.
-4. Upload or install the skill as described in [INSTALL.md](../../INSTALL.md).
+4. **Python 3.** The check runs a small Python script. The Claude app's
+   sandbox already has it; for Claude Code on your own computer, make sure
+   `python3` works in a terminal.
+5. Upload or install the skill as described in [INSTALL.md](../../INSTALL.md).
 
 ## What gets sent to TypeSafe
 

@@ -49,8 +49,15 @@ handoff file.
 
 ### Codex version
 
-- Claude or Gemini as reviewer needs that tool installed and available
-  alongside Codex.
+- **Codex as reviewer:** needs Codex's sub-agent support; the reviewer runs
+  as a fresh Codex sub-agent (`spawn_agent`).
+- **Claude or Gemini as reviewer:** you run the reviewer yourself in a second
+  session, either Claude Code, or Gemini (or Claude) in Google Antigravity.
+  Codex gives you one kickoff prompt to paste into it. After that the two
+  sessions take turns through a shared handoff file, each checking it every 30
+  seconds, so you don't pass anything else between them. Both need to be able
+  to read the files under review, and the reviewer needs to be able to add to
+  the handoff file.
 - When the reviewer can't talk to Codex directly, the two exchange findings
   through a shared Markdown file that records every finding and approval, so
   the review survives across turns. It's a working file, so keep it out of
