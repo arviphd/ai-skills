@@ -19,6 +19,14 @@ Available for: **Codex** ([`codex/`](codex/)). For the Claude equivalent, see
 
 Small, self-contained changes don't need this; just ask for them directly.
 
+## Requirements
+
+- Codex with sub-agent support: each stage is built by a fresh Codex
+  sub-agent, so it starts without the earlier stages' clutter.
+- Optional: the [simplify](../../review/simplify/) skill. The skill uses it
+  only when you ask for a clean-up, or when the Codex
+  [auto-review hook](../../review/auto-review/) requests one.
+
 ## How to use it
 
 ```text
