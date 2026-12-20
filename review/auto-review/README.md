@@ -27,8 +27,8 @@ Requirements: macOS, Python 3, Git, and a Codex version that supports hooks.
 
 ```sh
 mkdir -p "$HOME/.codex/hooks"
-cp coding/auto-review/codex/auto-review.py "$HOME/.codex/hooks/auto-review.py"
-cp coding/auto-review/codex/hooks.json "$HOME/.codex/hooks.json"
+cp review/auto-review/codex/auto-review.py "$HOME/.codex/hooks/auto-review.py"
+cp review/auto-review/codex/hooks.json "$HOME/.codex/hooks.json"
 ```
 
 `hooks.json` is a complete example configuration and the last command
@@ -75,7 +75,7 @@ systems); no `jq` needed. The reviews use Claude Code's bundled
 with Claude Code; see [bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
 The push review uses the `review-with-gemini` skill, which is part of this
 repository: it's the Claude Code version of [peer review](../peer-review/), in
-`coding/peer-review/claude/`. Install it as
+`review/peer-review/claude/`. Install it as
 `~/.claude/skills/review-with-gemini/` and set up `agy` as described on that
 page. It is required for pushing: without the skill or a working `agy`, Gemini
 can't approve, so every push stops until you start a message with
@@ -84,7 +84,7 @@ can't approve, so every push stops until you start a message with
 
 ```sh
 mkdir -p "$HOME/.claude/hooks"
-cp coding/auto-review/claude/auto-review.sh coding/auto-review/claude/review-gate.sh "$HOME/.claude/hooks/"
+cp review/auto-review/claude/auto-review.sh review/auto-review/claude/review-gate.sh "$HOME/.claude/hooks/"
 ```
 
 Then register the scripts in `~/.claude/settings.json`:
@@ -166,8 +166,8 @@ lets the command through.
 ### Tests
 
 ```sh
-bash coding/auto-review/claude/auto-review.test.sh
-bash coding/auto-review/claude/review-gate.test.sh
+bash review/auto-review/claude/auto-review.test.sh
+bash review/auto-review/claude/review-gate.test.sh
 ```
 
 They need Python only as a JSON checker. The approval tests also need

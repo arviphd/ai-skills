@@ -27,16 +27,33 @@ what.
 
 ## What's here
 
+The skills follow the same three stages as the diagram, and the folders are
+named after them.
+
+**Plan** ([`plan/`](plan/)): settle what to build, and check it, before any code
+is written.
+
 | When you want to… | Skill | Agent | Analytics example |
 | --- | --- | --- | --- |
-| Think a project through before any code is written | [Feature planning](coding/feature-planning/) | Codex | Decide how a demand-forecasting pipeline should handle new products before building it |
-| Catch errors in a plan, spec or mathematical formulation | [Spec and formulation review](coding/algo-tech-document-review/) | Claude | Check an LP/MIP model for wrong indices, missing constraints and unit mix-ups |
-| Build something substantial one checked stage at a time | [Staged implementation](coding/staged-agent-implementation/) | Codex | Build a churn model: data prep, features, training, evaluation, each reviewed before the next |
-| | [Phased build from a validated spec](coding/algo-tech-implementation/) | Claude | Implement a reviewed allocation model in phases, with plain, readable code |
-| Get a second, independent opinion | [Peer review](coding/peer-review/) | Codex (with Claude, Gemini or Codex as reviewer); Claude Code (with Gemini as reviewer) | Have a second agent challenge a SQL query, notebook or model write-up |
-| Tidy working code without changing its results | [Simplify](coding/simplify/) | Codex | Clean up a messy pandas script while keeping its output identical |
-| Get your code reviewed automatically | [Auto-review hooks](coding/auto-review/) | Codex, Claude Code | Codex reviews and simplifies after each coding turn; Claude Code reviews before each commit and runs a Gemini review before each push |
-| Check an answer before the agent sends it | [Answer check](quality/jev-check/) | Claude | Score a summary of results for unsupported claims before it reaches a stakeholder |
+| Think a project through before any code is written | [Feature planning](plan/feature-planning/) | Codex | Decide how a demand-forecasting pipeline should handle new products before building it |
+| Catch errors in a plan, spec or mathematical formulation | [Spec and formulation review](plan/algo-tech-document-review/) | Claude | Check an LP/MIP model for wrong indices, missing constraints and unit mix-ups |
+
+**Build** ([`build/`](build/)): build in small, checked steps.
+
+| When you want to… | Skill | Agent | Analytics example |
+| --- | --- | --- | --- |
+| Build something substantial one checked stage at a time | [Staged implementation](build/staged-agent-implementation/) | Codex | Build a churn model: data prep, features, training, evaluation, each reviewed before the next |
+| Build from a spec that has already been reviewed | [Phased build from a validated spec](build/algo-tech-implementation/) | Claude | Implement a reviewed allocation model in phases, with plain, readable code |
+
+**Review** ([`review/`](review/)): check the work and the answer before they
+go out.
+
+| When you want to… | Skill | Agent | Analytics example |
+| --- | --- | --- | --- |
+| Get a second, independent opinion | [Peer review](review/peer-review/) | Codex (with Claude, Gemini or Codex as reviewer); Claude Code (with Gemini as reviewer) | Have a second agent challenge a SQL query, notebook or model write-up |
+| Tidy working code without changing its results | [Simplify](review/simplify/) | Codex | Clean up a messy pandas script while keeping its output identical |
+| Get your code reviewed automatically | [Auto-review hooks](review/auto-review/) | Codex, Claude Code | Codex reviews and simplifies after each coding turn; Claude Code reviews before each commit and runs a Gemini review before each push |
+| Check an answer before the agent sends it | [Answer check](review/jev-check/) | Claude | Score a summary of results for unsupported claims before it reaches a stakeholder |
 
 Each skill is currently written for the agent shown, but the workflows
 aren't tied to it: you can implement any of them in either Claude or Codex.
@@ -76,21 +93,21 @@ Use $simplify on clean_sales.py. The output CSV must stay exactly the same.
 
 ## How the repo is organised
 
-Skills are grouped by purpose. Inside each skill there is one folder per AI
+Each skill has its own folder inside its stage, with one subfolder per AI
 agent, so the Claude and Codex versions sit side by side:
 
 ```text
-coding/peer-review/
+review/peer-review/
   README.md     what the skill does and how to use it
   codex/        the Codex version
   claude/       the Claude version, when there is one
 ```
 
-| Folder | What's in it |
+| Path | What's in it |
 | --- | --- |
-| `coding/` | Planning, building and reviewing analysis, model and software projects |
-| `quality/` | Checking an agent's answers before they are sent |
-| `editor/` | A small VS Code customization ([details](editor/vscode/antigravity-gemini-sidebar/)) |
+| `plan/`, `build/`, `review/` | The skills and hooks, by stage |
+| [`INSTALL.md`](INSTALL.md) | Install steps for the Claude app, Claude Code and Codex |
+| `.github/workflows/` | Builds the ready-to-upload zips for the [release](https://github.com/arviphd/ai-skills/releases/tag/skills) |
 
 ## License
 
