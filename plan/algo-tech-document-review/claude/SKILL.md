@@ -96,7 +96,7 @@ than an open-ended back-and-forth:
 - **Queue and rank** the survivors by *impact × uncertainty* — how much the answer changes
   the implementation, times how unresolved it is. Ask at most ~5 per checkpoint; defer the
   tail to the build.
-- **Ask one at a time.** For a *decision*, frame it as a small set of mutually-exclusive options
+- **Frame each question on its own.** For a *decision*, frame it as a small set of mutually-exclusive options
   (2–5) and lead with a **recommended option and one or two sentences of why** — they can
   accept the recommendation or override it. For an *unknown*, there may be nothing to recommend:
   ask crisply for the fact, and say in one line why the answer matters (what it changes

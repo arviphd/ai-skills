@@ -57,7 +57,8 @@ you can turn it off for a session by saying "no Jev check".
    release, unzip it, edit `jev-check/SKILL.md`, and zip the `jev-check`
    folder again. Keep the edited copy private and never commit it to a public
    repo. Until the key is filled in, the skill tells you it's missing and
-   doesn't run the check.
+   doesn't run the check. Updating the skill replaces this file, so put the
+   key back after each update.
 3. **Let Claude reach the API.** In the Claude app, add `api.typesafe.ai` to
    the allowed domains under **Settings → Capabilities**, then start a new
    chat.

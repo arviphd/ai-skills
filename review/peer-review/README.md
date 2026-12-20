@@ -85,7 +85,8 @@ handoff file.
   through the link or code it shows you; Claude never asks for a password or
   token.
 - The Claude Code [auto-review hooks](../auto-review/) run this skill before
-  every push, and a push goes through only once Gemini has approved it.
+  every push, and a push goes through only once Gemini has approved it, or
+  when you start a message with **override push gate**.
 - Runs in Claude Code only (on your computer or in a cloud session), not in
   the Claude app, because it has to run `agy`, so it isn't in the Claude app
   release. The content under
@@ -108,7 +109,7 @@ handoff file.
 - The fingerprint, the throwaway copy and the change check are done by a
   small script, [`claude/scripts/review-tools.sh`](claude/scripts/review-tools.sh),
   which has its own tests (`bash claude/scripts/review-tools.test.sh`). It
-  needs bash, Git and `shasum` or `sha256sum`.
+  needs bash, Git, `tar`, and `shasum` or `sha256sum`.
 - Install it as `~/.claude/skills/review-with-gemini/`: copy the contents of
   [`claude/`](claude/) there, or use the Claude Code loop in
   [INSTALL.md](../../INSTALL.md), which uses the skill's own name.

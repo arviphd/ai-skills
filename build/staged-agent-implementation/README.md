@@ -31,13 +31,13 @@ Small, self-contained changes don't need this; just ask for them directly.
 
 ```text
 Use $staged-agent-implementation to build docs/plans/churn_model.md one stage
-at a time. Show me the stage breakdown and wait for my approval before Stage 1.
+at a time. Show me the stage breakdown and wait for my approval before Step 1.
 ```
 
 After reviewing each stage:
 
 ```text
-Proceed with Stage 2.
+Proceed with Step 2.
 ```
 
 The plan should already be agreed, for example with

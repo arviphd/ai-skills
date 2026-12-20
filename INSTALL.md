@@ -101,6 +101,8 @@ Get-ChildItem -Path *\*\codex -Directory |
 Codex picks up new skills automatically; restart it if one doesn't appear.
 For a project-only install, copy into `<project>/.agents/skills/<skill-name>/`.
 
+## Auto-review hooks
+
 The [auto-review hooks](review/auto-review/) (Codex and Claude Code versions)
 are installed separately; their page has the steps. They rely on skills, so
 install those first:
@@ -116,3 +118,7 @@ install those first:
 
 Pull the latest changes (`git pull`) and run the same copy commands again, or
 download and upload the new zip in the Claude app.
+
+The answer check keeps your TypeSafe API key inside its `SKILL.md`, and the
+update replaces that file with the copy that has the placeholder. Put your key
+back after updating, or leave `jev-check` out when you copy.

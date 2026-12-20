@@ -38,7 +38,9 @@ Codex `simplify`. The Claude Code hooks don't use the repo's version.
 
 ### Install
 
-Requirements: macOS, Python 3, Git, and a Codex version that supports hooks.
+Requirements: Python 3, Git, and a Codex version that supports hooks. It's
+written for macOS. On Linux it works, but keeps its state under
+`~/Library/Caches` unless you set `CODEX_AUTO_REVIEW_STATE_DIR`.
 
 ```sh
 mkdir -p "$HOME/.codex/hooks"
@@ -69,7 +71,7 @@ Optional environment variables:
 
 | Variable | Default | Purpose |
 | --- | ---: | --- |
-| `CODEX_AUTO_REVIEW_MAX_CANDIDATES` | `50` | Most changed paths considered in one turn |
+| `CODEX_AUTO_REVIEW_MAX_CANDIDATES` | `50` | Most changed paths considered in one turn; with more, the hook skips that turn's review |
 | `CODEX_AUTO_REVIEW_MAX_FILE_BYTES` | `26214400` | Largest file the hook will inspect |
 | `CODEX_AUTO_REVIEW_MAX_DISPLAY_PATHS` | `40` | Most changed paths listed in the review request |
 | `CODEX_AUTO_REVIEW_STATE_TTL_DAYS` | `7` | Age after which old hook state is deleted |
@@ -120,6 +122,10 @@ rather than replacing the file.
 - If code changed, Claude re-reads the changed lines and runs the linters and
   the relevant tests. If only documentation changed (`.md`, `.txt`, `.rst`),
   it re-reads the diff. No review skills run here.
+- Outside a Git repository it can't see what changed, so it asks Claude to
+  check its own work at every stop; Claude simply stops if it changed
+  nothing. In a repository it asks once at the first stop of a session, even
+  when nothing has changed yet.
 - It asks once per turn, stays quiet when the files match what it last asked
   about, and never touches your staged changes (it fingerprints through a
   temporary index).
@@ -175,7 +181,7 @@ lets the command through.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` | Where both scripts keep their per-session state, including `<session>.turn-log`, which records the first 80 characters of each prompt that started a turn |
+| `AUTO_REVIEW_STATE_DIR` | `$TMPDIR/claude-auto-review` (or `/tmp/claude-auto-review` if `TMPDIR` isn't set) | Where both scripts keep their per-session state, including `<session>.turn-log`, which records the first 80 characters of each prompt that started a turn |
 | `REVIEW_TOOLS` | found under `~/.claude/skills` or `~/.claude/plugins` | Path to `review-with-gemini`'s `scripts/review-tools.sh` |
 
 ### Tests
@@ -185,5 +191,5 @@ bash review/auto-review/claude/tests/auto-review.test.sh
 bash review/auto-review/claude/tests/review-gate.test.sh
 ```
 
-They need Python only as a JSON checker. The approval tests also need
-`review-with-gemini` installed, so the gate can find `review-tools.sh`.
+They need Python only as a JSON checker. The approval tests use this repo's
+copy of `review-with-gemini`'s `review-tools.sh` (or `REVIEW_TOOLS`, if set).
