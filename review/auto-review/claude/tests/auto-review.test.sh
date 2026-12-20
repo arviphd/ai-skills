@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for auto-review.sh. Run: bash auto-review.test.sh
+# Tests for auto-review.sh. Run from the repo root: bash review/auto-review/claude/tests/auto-review.test.sh
 # Validates the invariant that reason strings stay JSON-safe (no " or \) and that
 # every branch emits parseable JSON or the correct exit-0 (allow-stop) behavior.
 #
@@ -8,7 +8,7 @@
 # a failure against a hook that was correct -- the leading `reason="` it was
 # supposed to strip stayed in the line and tripped the quote check.
 set -u
-H="$(dirname "$0")/auto-review.sh"
+H="$(dirname "$0")/../auto-review.sh"
 fail=0
 # the skip-when-unchanged state goes to a throwaway dir, never the real one
 AUTO_REVIEW_STATE_DIR=$(mktemp -d); export AUTO_REVIEW_STATE_DIR
@@ -63,7 +63,7 @@ printf '%s' "$out" | grep -q 'QUICK CHECK' && ! printf '%s' "$out" | grep -q 'As
 # 6. Dirty git repo, CODE changed -> the quick check only. The detailed review
 #    moved to the commit and push gates (review-gate.sh), so the stop must not
 #    ask the user to choose a review or summon the review skills.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/f.py"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 if printf '%s' "$out" | valid_json && printf '%s' "$out" | grep -q 'QUICK CHECK' \
@@ -75,7 +75,7 @@ fi
 
 # 7. Dirty git repo, DOCS ONLY -> cheap inline branch. Must be valid JSON, must
 #    name the inline check, and must NOT summon a subagent or the review skills.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/a.md"; echo y > "$T/b.txt"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/a.md"; echo y > "$T/b.txt"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 if printf '%s' "$out" | valid_json \
@@ -88,21 +88,21 @@ fi
 
 # 8. REGRESSION: a new untracked DIRECTORY of docs. Without -uall this arrives as
 #    a bare "?? sub/" with no extension and misclassifies as code.
-T=$(mktemp -d); git -C "$T" init -q; mkdir -p "$T/sub/deep"; echo x > "$T/sub/deep/SKILL.md"
+T=$(mktemp -d); git -C "$T" init -q -b main; mkdir -p "$T/sub/deep"; echo x > "$T/sub/deep/SKILL.md"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 printf '%s' "$out" | grep -q 'documentation only' \
   && ok "untracked docs directory classifies as docs" || bad "untracked dir expansion"
 
 # 9. MIXED docs + code -> code branch wins (docs must not dilute a code review).
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/a.md"; echo y > "$T/s.py"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/a.md"; echo y > "$T/s.py"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 printf '%s' "$out" | grep -q 'QUICK CHECK' \
   && ok "mixed docs and code takes the code branch" || bad "mixed branch"
 
 # 10. Extensionless file (Makefile, bare script) counts as code, not docs.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/Makefile"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/Makefile"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 printf '%s' "$out" | grep -q 'QUICK CHECK' \
@@ -111,7 +111,7 @@ printf '%s' "$out" | grep -q 'QUICK CHECK' \
 # 10b. Operational files wearing a doc extension count as code. requirements.txt
 #      is a build input; a dependency bump must not take the cheap branch.
 for f in requirements.txt requirements-dev.txt CMakeLists.txt constraints.txt; do
-  T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/$f"
+  T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/$f"
   out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
   rm -rf "$T"
   printf '%s' "$out" | grep -q 'QUICK CHECK' \
@@ -119,7 +119,7 @@ for f in requirements.txt requirements-dev.txt CMakeLists.txt constraints.txt; d
 done
 
 # 10c. ...but a plain .txt in the same repo is still prose.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/PROVENANCE.txt"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/PROVENANCE.txt"
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 printf '%s' "$out" | grep -q 'documentation only' \
@@ -127,7 +127,7 @@ printf '%s' "$out" | grep -q 'documentation only' \
 
 # 11. CLEAN git repo -> generic reason, and it must preserve the read-only
 #     escape hatch so a question-only turn can stop.
-T=$(mktemp -d); git -C "$T" init -q
+T=$(mktemp -d); git -C "$T" init -q -b main
 out=$(printf '{"hook_event_name":"Stop","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
 printf '%s' "$out" | grep -q 'simply stop' \
@@ -143,7 +143,7 @@ fi
 
 # 13. Unchanged state stays quiet: the same session and the same working state
 #     block once, then let the stop through; a new edit blocks again.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/f.py"
 run() { printf '{"hook_event_name":"Stop","session_id":"S1","cwd":"%s"%s}' "$T" "${1:-}" | bash "$H"; }
 first=$(run); second=$(run); echo y >> "$T/f.py"; third=$(run)
 if printf '%s' "$first" | grep -q 'QUICK CHECK' \
@@ -207,7 +207,7 @@ git -C "$T" add f.py; before=$(git -C "$T" diff --cached --name-only); echo w >>
 rm -rf "$T"
 
 # 16. Another session asks again for the same state.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/f.py"
 printf '{"hook_event_name":"Stop","session_id":"A","cwd":"%s"}' "$T" | bash "$H" >/dev/null
 out=$(printf '{"hook_event_name":"Stop","session_id":"B","cwd":"%s"}' "$T" | bash "$H")
 rm -rf "$T"
@@ -215,7 +215,7 @@ printf '%s' "$out" | grep -q 'QUICK CHECK' && ok "a new session asks again" || b
 
 # 17. REGRESSION: the same repo seen from a subfolder is the same state. Keyed by
 #     cwd, a session moving between folders was asked again for an unchanged repo.
-T=$(mktemp -d); git -C "$T" init -q; mkdir -p "$T/sub"; echo x > "$T/sub/f.py"
+T=$(mktemp -d); git -C "$T" init -q -b main; mkdir -p "$T/sub"; echo x > "$T/sub/f.py"
 printf '{"hook_event_name":"Stop","session_id":"C","cwd":"%s"}' "$T" | bash "$H" >/dev/null
 out=$(printf '{"hook_event_name":"Stop","session_id":"C","cwd":"%s/sub"}' "$T" | bash "$H")
 [ -z "$out" ] && ok "a subfolder of the same repo is the same state" || bad "keyed by cwd, not the repo"
@@ -227,7 +227,7 @@ printf '%s' "$out" | grep -q '"decision":"block"' && ok "an edit outside the ses
 
 # 18. REGRESSION: when git add fails (an unreadable file), the hook keeps asking
 #     instead of storing a fingerprint that never changes and going quiet for good.
-T=$(mktemp -d); git -C "$T" init -q; echo x > "$T/f.py"; echo s > "$T/locked.txt"; chmod 000 "$T/locked.txt"
+T=$(mktemp -d); git -C "$T" init -q -b main; echo x > "$T/f.py"; echo s > "$T/locked.txt"; chmod 000 "$T/locked.txt"
 printf '{"hook_event_name":"Stop","session_id":"L","cwd":"%s"}' "$T" | bash "$H" >/dev/null
 echo y >> "$T/f.py"
 out=$(printf '{"hook_event_name":"Stop","session_id":"L","cwd":"%s"}' "$T" | bash "$H")
