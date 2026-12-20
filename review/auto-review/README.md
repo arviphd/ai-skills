@@ -14,6 +14,21 @@ Available for:
 
 These are hooks, not skills, so they're installed differently (see below).
 
+## Skills the hooks need
+
+The hooks don't review anything themselves: they tell the agent which skills
+to run. Install these before turning the hooks on.
+
+| Hook | Skill | Where it comes from | Used for | If it's missing |
+| --- | --- | --- | --- | --- |
+| Codex | `simplify` | This repo: [review/simplify](../simplify/) (install as shown in [INSTALL.md](../../INSTALL.md)) | The clean-up step of every review | The hook still asks for `$simplify`, so that step can't run |
+| Claude Code | `/code-review` | Built into Claude Code ([docs](https://code.claude.com/docs/en/code-review-local)) | The review before each commit | Comes with Claude Code; older versions may lack it |
+| Claude Code | `/simplify` | Built into Claude Code ([docs](https://code.claude.com/docs/en/commands)) | The clean-up before each push | Comes with Claude Code; older versions may lack it |
+| Claude Code | `review-with-gemini` | This repo: [review/peer-review](../peer-review/), installed as `~/.claude/skills/review-with-gemini/`, plus the `agy` tool set up as described there | The Gemini review before each push | No push goes through until you start a message with **override push gate** |
+
+Claude Code's built-in `/simplify` is a different skill from this repo's
+Codex `simplify`. The Claude Code hooks don't use the repo's version.
+
 ## Good for
 
 - Making sure every change to your analysis or model code gets a second look,

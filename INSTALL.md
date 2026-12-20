@@ -102,8 +102,15 @@ Codex picks up new skills automatically; restart it if one doesn't appear.
 For a project-only install, copy into `<project>/.agents/skills/<skill-name>/`.
 
 The [auto-review hooks](review/auto-review/) (Codex and Claude Code versions)
-are installed separately; their page has the steps. The Claude Code hooks need
-the `review-with-gemini` skill, which the Claude Code loop above installs.
+are installed separately; their page has the steps. They rely on skills, so
+install those first:
+
+- **Codex hook:** this repo's `simplify` skill, which the Codex loop above
+  installs.
+- **Claude Code hooks:** this repo's `review-with-gemini` skill, which the
+  Claude Code loop above installs, plus the `agy` tool (see
+  [peer review](review/peer-review/)). Claude Code's built-in `/code-review`
+  and `/simplify` come with Claude Code.
 
 ## Updating
 
